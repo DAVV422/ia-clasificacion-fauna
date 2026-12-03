@@ -5,7 +5,6 @@ import threading
 import time
 from collections import Counter
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -142,22 +141,19 @@ def test_stop_then_continue_processes_rest(sd, tmp_path):
 @pytest.fixture
 def window(monkeypatch):
     tk = pytest.importorskip("tkinter")
-    import desktop.ui.legacy_window as lw
+    import desktop.ui.main_window as lw  # HU-DS-22: la ventana nueva
 
-    monkeypatch.setattr(lw.WildlifeDesktopApp, "_init_models_async", lambda self: None)
-    monkeypatch.setattr(lw.messagebox, "showinfo", lambda *a: None)
     # Tcl en Windows a veces no encuentra init.tcl al crear muchas ventanas Tk() en el mismo proceso de pytest
     # (la app real crea una sola): se reintenta antes de saltear.
     for attempt in range(3):
         try:
-            app = lw.WildlifeDesktopApp()
+            app = lw.MainWindow(models=SetModels(), load_models=False)
             break
         except tk.TclError as exc:  # pragma: no cover - sin pantalla o falla intermitente de Tcl
             if attempt == 2:
                 pytest.skip(f"sin pantalla: {exc}")
             time.sleep(0.2)
     app.withdraw()
-    app.detector = SimpleNamespace(model=object(), models=SetModels())
     yield app, lw
     with contextlib.suppress(tk.TclError):
         app.destroy()
@@ -178,14 +174,16 @@ def pump(app, until, timeout=60):
 def test_close_window_during_job(window, sd, tmp_path, monkeypatch, answer):
     app, lw = window
     asked = []
-    monkeypatch.setattr(lw.messagebox, "askyesno", lambda title, msg: asked.append(msg) or answer)
+    monkeypatch.setattr(lw.messagebox, "askyesno", lambda title, msg, **kw: asked.append(msg) or answer)
     destroyed = []
     real_destroy = app.destroy
     monkeypatch.setattr(app, "destroy", lambda: destroyed.append(True) or real_destroy())
     dest = tmp_path / "out"
-    app.input_var.set(str(sd))
-    app.output_var.set(str(dest))
+    app.source_var.set(str(sd))
+    app.dest_var.set(str(dest))
+    monkeypatch.setattr(lw.messagebox, "showwarning", lambda *a, **kw: None)  # el aviso de Mover
     app.action_var.set("move")
+    app.update_form()
     seen = []
     real_on_event = app._on_job_event
 

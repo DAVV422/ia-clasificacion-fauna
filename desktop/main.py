@@ -235,10 +235,11 @@ def run(argv=None) -> int:
     if not ensure_models():  # HU-DS-13: Cancelar o Salir en la pantalla de descarga
         return 0
 
-    from desktop.ui.legacy_window import WildlifeDesktopApp
+    from desktop.ui.main_window import MainWindow, set_dpi_awareness
 
+    set_dpi_awareness()  # HU-DS-22: nítida al 125 %
     try:
-        app = WildlifeDesktopApp()
+        app = MainWindow()
         app.mainloop()
     finally:
         paths.clear_tmp()

@@ -77,7 +77,7 @@ ia-deteccion/
 └── requirements-desktop.txt  # Dependencias del escritorio, fijadas con hash
 ```
 
-`app/detector.py` y `app/config.py` son lo que queda del prototipo; los usa todavía la ventana del escritorio.
+La ventana del escritorio está en `desktop/ui/main_window.py` (HU-DS-22); el código del prototipo (`app/`) ya no existe.
 
 ---
 

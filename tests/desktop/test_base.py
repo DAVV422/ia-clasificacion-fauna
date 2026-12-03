@@ -96,8 +96,10 @@ def test_version_flag_and_title_use_same_version(tmp_path):
         text=True,
     )
     assert r.stdout.strip() == __version__
-    window_src = (ROOT / "desktop/ui/legacy_window.py").read_text(encoding="utf-8")
-    assert "v{__version__}" in window_src and "Prototipo v1" not in window_src
+    from desktop.ui.texts import WINDOW_TITLE  # HU-DS-22
+
+    assert WINDOW_TITLE.format(version=__version__).endswith(f"v{__version__}")
+    assert "Prototipo" not in WINDOW_TITLE and "Wildlife Detector" not in WINDOW_TITLE
 
 
 def test_log_line_is_json_with_fields(tmp_path):

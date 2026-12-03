@@ -28,7 +28,7 @@ def open_(f, mode="r", *a, **k):
     return _open(f, mode, *a, **k)
 
 pathlib.Path.mkdir, os.makedirs, os.mkdir, builtins.open = mkdir, makedirs, osmkdir, open_
-import app.config, wwm_pipeline.pipeline, wwm_pipeline.contract, desktop.main, desktop.paths, desktop.logging_setup
+import wwm_pipeline.pipeline, wwm_pipeline.contract, desktop.main, desktop.paths, desktop.logging_setup
 print(json.dumps(calls))
 """
 
@@ -58,13 +58,3 @@ def test_no_fixed_paths_in_desktop():
         if pattern.search(line)
     ]
     assert hits == []
-
-
-def test_api_creates_its_dirs_on_startup(tmp_path, monkeypatch):
-    """CA-6 (parte unitaria): las carpetas de la API se crean con ensure(), no al importar."""
-    from app.config import api_dirs
-
-    dirs = api_dirs(tmp_path / "api")
-    assert not (tmp_path / "api").exists()
-    dirs.ensure()
-    assert dirs.models.is_dir() and dirs.detections.is_dir() and dirs.temp.is_dir()

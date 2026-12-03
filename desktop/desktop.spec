@@ -28,7 +28,7 @@ binaries = []
 # HU-DS-12: lo que importaba la ventana del prototipo "para PyInstaller" (lo usa el código de YOLOv5 en tiempo de
 # ejecución, cargado con torch.hub source="local"); ahora se declara aquí y la ventana abre sin importarlo.
 hiddenimports = [
-    "desktop.ui.legacy_window", "backports", "backports.tarfile",
+    "desktop.ui.main_window", "backports", "backports.tarfile",
     "pandas", "yaml", "tqdm", "torchvision", "speciesnet.classifier", "kagglehub", "onnx", "seaborn", "scipy",
 ]
 for pkg in ("cloudpathlib", "speciesnet", "ultralytics", "onnx2torch"):
@@ -51,7 +51,7 @@ a = Analysis(
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
-    excludes=["pytest", "matplotlib.tests"],  # speciesnet importa IPython; fastapi/uvicorn los usa app.detector indirectamente
+    excludes=["pytest", "matplotlib.tests"],  # speciesnet importa IPython
     noarchive=False,
     optimize=0,
 )

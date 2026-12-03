@@ -54,32 +54,30 @@ class CameraForm(tk.Frame):
         )
         entry.grid(row=row + 1, column=col, sticky="ew", ipady=3, padx=(0, 12))
         self.vars[key], self.widgets[key] = var, entry
-        err = tk.Label(self, text="", bg=t.BG_DARK, fg=t.ERROR_FG, font=t.FONT_TINY, anchor="w", justify="left")
+        err = tk.Label(
+            self, text="", bg=t.BG_DARK, fg=t.ERROR_FG, font=t.FONT_TINY, anchor="w", justify="left", wraplength=260
+        )
         err.grid(row=row + 2, column=col, sticky="w", padx=(0, 12))
         self.error_labels[key] = err
         return entry
 
     def _build(self):
-        for col in (0, 1):
+        """Compacto, en 4 columnas, para que el bloque abierto entre en 1366×768 (HU-DS-22 CA-6)."""
+        for col in range(4):
             self.columnconfigure(col, weight=1, uniform="cam")
-        self._label("Código de la cámara (p. ej. CAM01)", 0, 0)
-        self._entry("code", 0, 0)
+        self._label("Código (p. ej. CAM01)", 0, 0)
+        self._entry("code", 0, 0, width=14)
         self._label("Nombre del lugar", 0, 1)
-        self._entry("name", 0, 1)
+        self._entry("name", 0, 1, width=14)
+        self._label("Latitud (p. ej. −17,78345)", 0, 2)
+        self._entry("latitude", 0, 2, width=14)
+        self._label("Longitud (p. ej. −63,18211)", 0, 3)
+        self._entry("longitude", 0, 3, width=14)
 
-        self._label(f"Latitud ({HINTS['latitude']})", 3, 0)
-        self._entry("latitude", 3, 0)
-        self._label(f"Longitud ({HINTS['longitude']})", 3, 1)
-        self._entry("longitude", 3, 1)
-        self.paste_btn = t.button(self, "📋 Pegar del GPS", self.paste_gps)
-        self.paste_btn.grid(row=6, column=0, sticky="w", pady=(0, 6))
-        self.paste_msg = tk.Label(self, text="", bg=t.BG_DARK, fg=t.WARN_FG, font=t.FONT_TINY, anchor="w")
-        self.paste_msg.grid(row=6, column=1, sticky="w")
-
-        self._label(f"Colocación ({HINTS['deployed_at']})", 7, 0)
-        self._entry("deployed_at", 7, 0)
-        self._label(f"Retiro ({HINTS['retrieved_at']})", 7, 1)
-        self._entry("retrieved_at", 7, 1)
+        self._label(f"Colocación ({HINTS['deployed_at']})", 3, 0)
+        self._entry("deployed_at", 3, 0, width=14)
+        self._label(f"Retiro ({HINTS['retrieved_at']})", 3, 1)
+        self._entry("retrieved_at", 3, 1, width=14)
         self.vars["still_installed"] = tk.BooleanVar(value=False)
         still = tk.Checkbutton(
             self,
@@ -93,13 +91,19 @@ class CameraForm(tk.Frame):
             activeforeground=t.ACCENT,
             font=t.FONT_SMALL,
         )
-        still.grid(row=10, column=1, sticky="w")
+        still.grid(row=4, column=2, sticky="w")
         self.widgets["still_installed"] = still
+        self.paste_btn = t.button(self, "📋 Pegar del GPS", self.paste_gps)
+        self.paste_btn.grid(row=4, column=3, sticky="w")
+        self.paste_msg = tk.Label(
+            self, text="", bg=t.BG_DARK, fg=t.WARN_FG, font=t.FONT_TINY, anchor="w", justify="left", wraplength=520
+        )
+        self.paste_msg.grid(row=5, column=2, columnspan=2, sticky="w")
 
-        self._label("Observaciones", 11, 0)
+        self._label("Observaciones", 6, 0)
         obs = tk.Text(
             self,
-            height=3,
+            height=2,
             width=50,
             bg=t.BG_MID,
             fg=t.TEXT_MAIN,
@@ -109,12 +113,12 @@ class CameraForm(tk.Frame):
             bd=0,
             wrap="word",
         )
-        obs.grid(row=12, column=0, columnspan=2, sticky="ew", padx=(0, 12))
+        obs.grid(row=7, column=0, columnspan=4, sticky="ew", padx=(0, 12))
         obs.bind("<<Modified>>", self._obs_modified)
         obs.bind("<Tab>", lambda e: (obs.tk_focusNext().focus_set(), "break")[1])
         self.widgets["observations"] = obs
         err = tk.Label(self, text="", bg=t.BG_DARK, fg=t.ERROR_FG, font=t.FONT_TINY, anchor="w")
-        err.grid(row=13, column=0, columnspan=2, sticky="w")
+        err.grid(row=8, column=0, columnspan=4, sticky="w")
         self.error_labels["observations"] = err
 
     # -- eventos ---------------------------------------------------------------
@@ -206,7 +210,7 @@ def open_camera_dialog(parent, info: Optional[CameraInfo], errors: Optional[Dict
         bg=t.BG_DARK,
         fg=t.TEXT_DIM,
         font=t.FONT_SMALL,
-        wraplength=560,
+        wraplength=760,
         justify="left",
     ).pack(anchor="w", pady=(0, 8))
     form = CameraForm(win)

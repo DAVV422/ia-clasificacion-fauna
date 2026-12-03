@@ -45,8 +45,16 @@ def show_errors(parent, errors: List[Tuple[str, str]], title: str = "Errores del
     n = len(errors)
     head = "Sin errores." if not n else ("1 archivo con error:" if n == 1 else f"{n} archivos con error:")
     tk.Label(win, text=head, bg=t.BG_DARK, fg=t.TEXT_MAIN, font=t.FONT_BOLD).pack(anchor="w")
-    box = tk.Text(win, height=min(18, max(4, n * 2)), width=90, bg=t.LOG_BG, fg=t.LOG_FG, font=t.FONT_SMALL,
-                  relief="flat", wrap="word")
+    box = tk.Text(
+        win,
+        height=min(18, max(4, n * 2)),
+        width=90,
+        bg=t.LOG_BG,
+        fg=t.LOG_FG,
+        font=t.FONT_SMALL,
+        relief="flat",
+        wrap="word",
+    )
     box.pack(fill="both", expand=True, pady=(6, 8))
     box.tag_config("name", foreground=t.WARN_FG)
     for name, message in errors:
@@ -100,8 +108,9 @@ def export_diagnostics(parent, on_busy=None) -> threading.Thread:
         if on_busy:
             on_busy(False)
         if "error" in box:
-            messagebox.showerror("Exportar diagnóstico", f"No se pudo generar el diagnóstico.\n\n{box['error']}",
-                                 parent=parent)
+            messagebox.showerror(
+                "Exportar diagnóstico", f"No se pudo generar el diagnóstico.\n\n{box['error']}", parent=parent
+            )
             return
         path: Path = box["path"]
         where = "en el Escritorio" if path.parent.name.lower() in ("desktop", "escritorio") else f"en {path.parent}"

@@ -35,16 +35,15 @@ def prototype_folder(label) -> str:
 
 
 def test_desktop_destination_unchanged():
-    from app.detector import WildlifeDetector
+    from tests.model_paths import registry
     from wwm_pipeline.aggregation import legacy_best
     from wwm_pipeline.config import PipelineConfig
     from wwm_pipeline.pipeline import classify_file
 
-    detector = WildlifeDetector()
-    detector.load_model()
+    models = registry().load()  # el umbral de MegaDetector del prototipo (0,30) es el de ModelRegistry
     baseline = PipelineConfig.legacy_desktop()  # el preset del prototipo
     for item in json.loads(EXPECTED.read_text(encoding="utf-8"))["files"]:
-        detections = classify_file(SAMPLES / item["file_name"], None, baseline, detector.models).all_detections
+        detections = classify_file(SAMPLES / item["file_name"], None, baseline, models).all_detections
         animal = [d for d in detections if d.get("class_name") == "animal"]
         assert bool(animal) == (item["decision"]["label"] is not None)
         decision = legacy_best(animal)

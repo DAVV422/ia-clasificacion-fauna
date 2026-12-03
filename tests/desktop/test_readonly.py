@@ -19,6 +19,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.model_paths import SPECIESNET
+
 ROOT = Path(__file__).resolve().parents[2]
 MD = ROOT / "models/md_v5a.0.0.pt"
 SAMPLES = Path(os.getenv("LEGACY_SAMPLES_DIR", str(Path(os.getenv("EVAL_DATA_DIR", "")) / "legacy_samples")))
@@ -33,19 +35,18 @@ pytestmark = [
 SCRIPT = r"""
 import json, os, queue, sys, threading
 from pathlib import Path
-root, samples, out = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+root, samples, out, speciesnet = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4])
 sys.path.insert(0, str(root))
 from desktop import paths
 paths.ensure_dirs(); paths.configure_env(); os.chdir(paths.data_dir())   # mismo arranque que desktop.main.run
 paths.migrate_legacy_model([root / "models" / "md_v5a.0.0.pt"])
-from app.detector import WildlifeDetector
+from wwm_pipeline.models import ModelRegistry
 from desktop.job.actions import make_species_action
 from desktop.job.events import FileDone
 from desktop.job.folder_job import FolderJob
-detector = WildlifeDetector(paths.megadetector_path())
-detector.load_model()
+models = ModelRegistry(paths.megadetector_path(), speciesnet).load()   # como la ventana (HU-DS-22)
 events = queue.Queue()
-FolderJob(samples, detector.models, events, threading.Event(), apply_action=make_species_action(out, "copy"), dest=out).run()
+FolderJob(samples, models, events, threading.Event(), apply_action=make_species_action(out, "copy"), dest=out).run()
 folders = {}
 while not events.empty():
     e = events.get_nowait()
@@ -103,7 +104,7 @@ def test_run_from_readonly_dir(readonly_dir, tmp_path):
         "KAGGLEHUB_CACHE": str(Path.home() / ".cache" / "kagglehub"),
     }
     r = subprocess.run(
-        [sys.executable, "-c", SCRIPT, str(ROOT), str(SAMPLES), str(out)],
+        [sys.executable, "-c", SCRIPT, str(ROOT), str(SAMPLES), str(out), str(SPECIESNET)],
         cwd=readonly_dir,
         env=env,
         capture_output=True,
