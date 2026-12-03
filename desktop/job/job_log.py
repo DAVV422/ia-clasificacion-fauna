@@ -198,7 +198,7 @@ class JobLog:
         local = {key: extra.get(key) for key in LOCAL_FIELDS}
         local["run_id"] = self.run_id
         local["processed_at"] = self.clock().isoformat(timespec="seconds")
-        data = line.model_dump(mode="json")
+        data = line.model_dump(mode="json", by_alias=True)  # HU-DS-17: los nombres del paquete ("class")
         data[LOCAL_KEY] = local
         self._fh.write(json.dumps(data, ensure_ascii=False) + "\n")
         self._fh.flush()

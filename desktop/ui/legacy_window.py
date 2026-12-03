@@ -40,6 +40,7 @@ from desktop.job.job_log import JobLog
 from desktop.ui import texts
 from desktop import camera_info
 from desktop.ui.camera_form import open_camera_dialog
+from desktop.ui import export_flow
 
 
 # Peso de cada etapa del pipeline dentro del avance de un archivo (para la barra de progreso).
@@ -119,7 +120,41 @@ class WildlifeDesktopApp(tk.Tk):
     # -----------------------------------------------------------------------
     # Construcción de la interfaz
     # -----------------------------------------------------------------------
+    def _build_menu(self):
+        """HU-DS-17: Archivo → Exportar para la web… (DS-22 completa el menú)."""
+        menubar = tk.Menu(self)
+        self.file_menu = tk.Menu(menubar, tearoff=0)
+        self.file_menu.add_command(label="Exportar para la web…", command=self._on_export)
+        self.file_menu.add_separator()
+        self.file_menu.add_command(label="Salir", command=self._on_close)
+        menubar.add_cascade(label="Archivo", menu=self.file_menu, underline=0)
+        self.config(menu=menubar)
+        self._exporting = False
+
+    def _on_export(self):
+        if self.is_running or self._exporting:
+            return
+        dest = export_flow.choose_folder(self, self.output_var.get().strip())
+        if dest is None:
+            return
+        go, camera = export_flow.resolve_camera(
+            self, dest, self.output_var.get().strip(), self.camera_info, on_camera=self._set_camera
+        )
+        if go:
+            export_flow.run_export(self, dest, camera, on_busy=self._export_busy)
+
+    def _export_busy(self, busy):
+        self._exporting = busy
+        self.file_menu.entryconfig(0, state="disabled" if busy else "normal")
+        self.start_btn.config(state="disabled" if busy else "normal")
+        if busy:
+            self.prog_label.config(text="📦  Exportando para la web…")
+            self._log("📦  Exportando para la web…", "dim")
+        else:
+            self.prog_label.config(text="Esperando…")
+
     def _build_ui(self):
+        self._build_menu()
         # ── Cabecera ────────────────────────────────────────────────────────
         header = tk.Frame(self, bg=BG_PANEL, padx=20, pady=12)
         header.pack(fill="x")
@@ -525,6 +560,7 @@ class WildlifeDesktopApp(tk.Tk):
         self.stop_event = threading.Event()
         self.start_btn.config(state="disabled", text="⏳  Procesando…")
         self.camera_btn.config(state="disabled")
+        self.file_menu.entryconfig(0, state="disabled")  # HU-DS-17: no se exporta durante un análisis
         self.stop_btn.config(state="normal")
         self.progress_var.set(0)
         self._job_info = {"input": input_dir, "output": output_dir, "action": action, "total": 0, "t0": time.monotonic(), "done_ms": []}
@@ -647,6 +683,7 @@ class WildlifeDesktopApp(tk.Tk):
         self.is_running = False
         self.start_btn.config(state="normal", text="▶   Iniciar Análisis")
         self.camera_btn.config(state="normal")
+        self.file_menu.entryconfig(0, state="normal")
         self.stop_btn.config(state="disabled", text="⏹   Detener")
         self._stage = self._current_file = None
 

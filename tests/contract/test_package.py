@@ -154,3 +154,18 @@ def test_package_rejects_person_and_vehicle_evidence(category):
     }
     with pytest.raises(ValueError):
         PackageLine.model_validate(line)
+
+
+def test_sample_packages_unchanged():
+    """HU-DS-17: ``make_sample_packages`` escribe con ``desktop.export.write_zip``; los paquetes de Job no cambian
+    (mismas entradas, mismo orden, misma compresión y mismos bytes; la fecha de cada entrada del zip no cuenta)."""
+    import io
+
+    from tools.make_sample_packages import build_all
+
+    def entries(data):
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            return [(i.filename, i.compress_type, zf.read(i.filename)) for i in zf.infolist()]
+
+    for name, data in build_all().items():
+        assert entries((PKG / f"{name}.wwm.zip").read_bytes()) == entries(data), name

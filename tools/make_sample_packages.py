@@ -14,17 +14,15 @@ Requiere haber corrido antes ``python -m tools.make_fixtures`` (usa sus fotogram
 """
 
 import copy
-import hashlib
 import io
-import json
-import zipfile
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from desktop.export import checksum, jsonl_bytes, write_zip
 from tools import _fixture_taxa as taxa
 from tools.make_fixtures import FRAMES_DIR, fake_sha
 from wwm_pipeline.catalog_schema import parse_label
-from wwm_pipeline.package import JSONL_NAME, MANIFEST_NAME, Manifest, PackageLine, count_lines
+from wwm_pipeline.package import JSONL_NAME, Manifest, PackageLine, count_lines
 
 OUT = Path(__file__).resolve().parent.parent / "tests/fixtures/package"
 MODEL = {
@@ -133,10 +131,10 @@ def build_zip(
     clean = [{k: v for k, v in line.items() if k != "_frame"} for line in lines]
     for line in clean:
         PackageLine.model_validate(line)  # las líneas base siempre son válidas
-    jsonl = ("\n".join(json.dumps(line, ensure_ascii=False, separators=(",", ":")) for line in clean) + "\n").encode()
-    checksum = "sha256:" + hashlib.sha256(jsonl).hexdigest()
+    jsonl = jsonl_bytes(clean)
+    value = checksum(jsonl)
     if tamper_checksum:
-        checksum = "sha256:" + "0" * 64
+        value = "sha256:" + "0" * 64
     counts = count_lines([PackageLine.model_validate(line) for line in clean]).model_dump()
     manifest = {
         "format": "wwm-desktop-export",
@@ -155,26 +153,21 @@ def build_zip(
         },
         "model": MODEL,
         "counts": counts,
-        "checksums": {JSONL_NAME: checksum},
+        "checksums": {JSONL_NAME: value},
     }
     if version.startswith("1.") and not tamper_checksum:
         Manifest.model_validate(manifest)
 
+    evidence = []
+    for i, (line, original) in enumerate(zip(clean, lines)):
+        if line.get("evidence"):
+            data = (FRAMES_DIR / f"{original['_frame']}.jpg").read_bytes()
+            if corrupt_frame_of == i:
+                data = b"esto no es un jpeg"
+            evidence.append((line["evidence"]["file"], data))
     buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as zf:
-        if include_manifest:
-            zf.writestr(
-                MANIFEST_NAME, json.dumps(manifest, indent=2, ensure_ascii=False), compress_type=zipfile.ZIP_DEFLATED
-            )
-        zf.writestr(JSONL_NAME, jsonl, compress_type=zipfile.ZIP_DEFLATED)
-        for i, (line, original) in enumerate(zip(clean, lines)):
-            if line.get("evidence"):
-                data = (FRAMES_DIR / f"{original['_frame']}.jpg").read_bytes()
-                if corrupt_frame_of == i:
-                    data = b"esto no es un jpeg"
-                zf.writestr(line["evidence"]["file"], data, compress_type=zipfile.ZIP_STORED)
-        for name, data in (extra or {}).items():
-            zf.writestr(name, data)
+    # HU-DS-17: el mismo código que escribe los paquetes del escritorio
+    write_zip(buf, manifest if include_manifest else None, jsonl, evidence, extra)
     return buf.getvalue()
 
 
