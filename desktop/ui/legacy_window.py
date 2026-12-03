@@ -38,6 +38,8 @@ from desktop.job.events import FileDone, JobDone, JobError, JobStarted, Progress
 from desktop.job.folder_job import FolderJob, configure_threads, list_media
 from desktop.job.job_log import JobLog
 from desktop.ui import texts
+from desktop import camera_info
+from desktop.ui.camera_form import open_camera_dialog
 
 
 # Peso de cada etapa del pipeline dentro del avance de un archivo (para la barra de progreso).
@@ -200,6 +202,19 @@ class WildlifeDesktopApp(tk.Tk):
                 font=("Segoe UI", 10),
             )
             rb.pack(side="left", padx=12)
+
+        # HU-DS-21: datos de la cámara (DS-22 los pasa al bloque plegable 4)
+        self.camera_info = None
+        cam_frame = tk.Frame(config_frame, bg=BG_DARK)
+        cam_frame.grid(row=3, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        self.camera_btn = tk.Button(
+            cam_frame, text="📷  Datos de la cámara…", command=self._edit_camera, bg=BG_PANEL, fg=TEXT_MAIN,
+            activebackground=ACCENT_DARK, font=("Segoe UI", 9), relief="flat", cursor="hand2", bd=0, padx=8, pady=3,
+        )
+        self.camera_btn.pack(side="left")
+        self.camera_status = tk.Label(cam_frame, text=camera_info.status_text(None), bg=BG_DARK, fg=TEXT_DIM,
+                                      font=("Segoe UI", 9))
+        self.camera_status.pack(side="left", padx=10)
 
         config_frame.columnconfigure(1, weight=1)
 
@@ -388,6 +403,17 @@ class WildlifeDesktopApp(tk.Tk):
         folder = filedialog.askdirectory(title="Seleccionar carpeta de salida")
         if folder:
             self.output_var.set(folder)
+            self._set_camera(camera_info.load(folder))  # HU-DS-21 CA-5: se precarga si el destino ya tiene datos
+
+    def _set_camera(self, info):
+        self.camera_info = info
+        self.camera_status.config(text=camera_info.status_text(info))
+
+    def _edit_camera(self):
+        win = open_camera_dialog(self, self.camera_info)
+        self.wait_window(win)
+        if win.result["ok"]:
+            self._set_camera(win.result["info"])
 
     # -----------------------------------------------------------------------
     # Sistema de log (thread-safe vía queue)
@@ -487,6 +513,8 @@ class WildlifeDesktopApp(tk.Tk):
                     log.backup()
             output_path.mkdir(parents=True, exist_ok=True)
             log.start(input_dir, action)
+            if self.camera_info is not None:  # HU-DS-21 CA-5: se guardan al iniciar
+                camera_info.save(output_path, self.camera_info)
         except OSError as exc:
             messagebox.showerror("Error", f"{texts.message_for('DESTINATION_NOT_WRITABLE')}\n\n{exc}")
             return
@@ -496,6 +524,7 @@ class WildlifeDesktopApp(tk.Tk):
         self._close_after_job = False
         self.stop_event = threading.Event()
         self.start_btn.config(state="disabled", text="⏳  Procesando…")
+        self.camera_btn.config(state="disabled")
         self.stop_btn.config(state="normal")
         self.progress_var.set(0)
         self._job_info = {"input": input_dir, "output": output_dir, "action": action, "total": 0, "t0": time.monotonic(), "done_ms": []}
@@ -617,6 +646,7 @@ class WildlifeDesktopApp(tk.Tk):
     def _reset_ui(self):
         self.is_running = False
         self.start_btn.config(state="normal", text="▶   Iniciar Análisis")
+        self.camera_btn.config(state="normal")
         self.stop_btn.config(state="disabled", text="⏹   Detener")
         self._stage = self._current_file = None
 
