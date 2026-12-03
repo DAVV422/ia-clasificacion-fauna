@@ -22,21 +22,19 @@ def _verb(action) -> str:
     return {"copy": "COPIADO", "move": "MOVIDO"}.get(kind or "", "")
 
 
-def file_done_lines(event, total: int) -> List[Line]:
-    """Las líneas del log de pantalla para un ``FileDone`` (tabla de E-06)."""
+def file_done_lines(event, total: int, ref: Optional[str] = None) -> List[Line]:
+    """Las líneas del log de pantalla para un ``FileDone`` (tabla de E-06). ``ref``: el ``run_id`` (HU-DS-19)."""
     lines: List[Line] = [
         (f"🔍 [{event.file_index}/{total}]  {event.file_name}  ({event.elapsed_ms / 1000:.0f} s)", "dim")
     ]
     if event.status == "cancelled":
         if event.error_code:  # DISK_SPACE_LOW (F3-D7): no se escribió nada de este archivo
-            lines.append((f"   ⏹  {message_for(event.error_code, ref=event.error_code)}", "error"))
+            lines.append((f"   ⏹  {message_for(event.error_code, ref=ref)}", "error"))
         else:
             lines.append(("   ⏹  Detenido a mitad del archivo · queda en el origen", "warn"))
         return lines
     if event.status == "error":
-        lines.append(
-            (f"   ⚠  {message_for(event.error_code or 'INTERNAL_ERROR', ref=event.error_code or '-')}", "error")
-        )
+        lines.append((f"   ⚠  {message_for(event.error_code or 'INTERNAL_ERROR', ref=ref)}", "error"))
         return lines
     result = event.result
     category = result.decision.category
@@ -129,8 +127,32 @@ def summary_dialog_text(summary, output_dir: str) -> str:
     )
 
 
-def job_error_text(event) -> str:
-    return message_for(event.code, ref=event.code) if event.code else (event.message or "")
+def job_error_text(event, ref: Optional[str] = None) -> str:
+    """Un código sin mensaje propio cae en INTERNAL_ERROR, con el ``run_id`` como código de referencia (HU-DS-19)."""
+    return message_for(event.code, ref=ref) if event.code else (event.message or "")
+
+
+def error_list(lines) -> List[Tuple[str, str]]:
+    """Ver errores (HU-DS-19): ``(archivo, mensaje)`` de cada archivo cuya última línea del registro es un error.
+
+    ``lines``: las ``Entry`` (o ``PackageLine``) del registro, en orden; si un archivo se reintentó y terminó bien, no
+    aparece."""
+    last = {}
+    for item in lines:
+        line = getattr(item, "line", item)
+        last[(line.file_name.lower(), line.file_sha256)] = (line, getattr(item, "local", None) or {})
+    out = []
+    for line, local in last.values():
+        if line.status.value == "error":
+            out.append((line.file_name, message_for(line.error_code or "INTERNAL_ERROR", ref=local.get("run_id"))))
+    return out
+
+
+def error_list_text(errors: List[Tuple[str, str]]) -> str:
+    """Para "Copiar lista"."""
+    if not errors:
+        return "No hubo errores en el último análisis."
+    return "\n".join(f"{name}: {message}" for name, message in errors)
 
 
 def _same_folder(a: Optional[str], b: str) -> bool:
@@ -164,3 +186,26 @@ def resume_prompt(info, source: str, remaining: int) -> Tuple[str, str]:
         "   Cancelar  →  no hacer nada",
     ]
     return "Análisis anterior encontrado", "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# HU-DS-22
+# ---------------------------------------------------------------------------
+WINDOW_TITLE = "WWM Clasificador de cámaras trampa — v{version}"
+MOVE_WARNING = (
+    "Mover archivos",
+    "Los archivos clasificados se moverán a la carpeta de destino. Los que no tengan especie quedarán en el origen.\n\n"
+    "Cada archivo se verifica (tamaño y sha256) antes de borrar el original.",
+)
+SPANISH_COUNT = 135
+LANG_WARNING = (
+    "Nombres comunes en español",
+    f"Los nombres en español cubren {SPANISH_COUNT} especies de Bolivia; las demás siguen en inglés.\n\n"
+    "Si cambias el idioma entre dos análisis, una misma especie puede quedar en dos carpetas distintas "
+    "(p. ej. tapirus_terrestris_lowland_tapir y tapirus_terrestris_anta).",
+)
+
+
+def timed(line: str, when) -> str:
+    """La línea del registro de la ventana con la hora: ``04:31  NOMBRE → …``."""
+    return f"{when:%H:%M}  {line.strip()}"

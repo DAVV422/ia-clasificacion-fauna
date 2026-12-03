@@ -34,8 +34,8 @@ def _table(parent: tk.Misc, report: rc.Report) -> tk.Frame:
     return frame
 
 
-def show_system_info(parent: tk.Misc, report: rc.Report) -> tk.Toplevel:
-    """Ayuda → Información del sistema (y el botón de la pantalla BLOQUEADA)."""
+def show_system_info(parent: tk.Misc, report: rc.Report, on_export=None) -> tk.Toplevel:
+    """Ayuda → Información del sistema (y el botón de la pantalla BLOQUEADA). ``on_export``: HU-DS-19."""
     win = tk.Toplevel(parent)
     win.title("Información del sistema")
     win.configure(bg=BG, padx=20, pady=16)
@@ -48,6 +48,8 @@ def show_system_info(parent: tk.Misc, report: rc.Report) -> tk.Toplevel:
         win.clipboard_append(rc.system_info_text(report))
 
     tk.Button(buttons, text="Copiar", command=copy, padx=10).pack(side="left", padx=4)
+    if on_export is not None:
+        tk.Button(buttons, text="Exportar diagnóstico", command=on_export, padx=10).pack(side="left", padx=4)
     tk.Button(buttons, text="Cerrar", command=win.destroy, padx=10).pack(side="left", padx=4)
     win.bind("<Escape>", lambda e: win.destroy())
     return win

@@ -128,6 +128,16 @@ class WildlifeDesktopApp(tk.Tk):
         self.file_menu.add_separator()
         self.file_menu.add_command(label="Salir", command=self._on_close)
         menubar.add_cascade(label="Archivo", menu=self.file_menu, underline=0)
+        # HU-DS-19: Ayuda
+        from desktop.ui import help_dialogs
+
+        help_menu = tk.Menu(menubar, tearoff=0)
+        help_menu.add_command(label="Información del sistema", command=lambda: help_dialogs.show_system_info(self))
+        help_menu.add_command(label="Exportar diagnóstico", command=lambda: help_dialogs.export_diagnostics(self))
+        help_menu.add_command(label="Ver errores del último análisis", command=lambda: help_dialogs.show_last_errors(self))
+        help_menu.add_separator()
+        help_menu.add_command(label="Acerca de", command=lambda: help_dialogs.show_about(self))
+        menubar.add_cascade(label="Ayuda", menu=help_menu, underline=1)
         self.config(menu=menubar)
         self._exporting = False
 
@@ -554,6 +564,12 @@ class WildlifeDesktopApp(tk.Tk):
             messagebox.showerror("Error", f"{texts.message_for('DESTINATION_NOT_WRITABLE')}\n\n{exc}")
             return
         self._job_log = log
+        from desktop import settings as user_settings
+
+        try:
+            user_settings.remember_analysis(input_dir, output_dir)  # HU-DS-19 (F5-D8)
+        except OSError:
+            pass
 
         self.is_running = True
         self._close_after_job = False
@@ -574,6 +590,7 @@ class WildlifeDesktopApp(tk.Tk):
             record=log.append,
             has_line=log.has_line,
             skip=log.is_processed,
+            run_id=log.run_id,  # HU-DS-19: el código de referencia
         )
         # HU-DS-31: no-daemon, para que salir de Python espere el final de la sección de guardado
         self._job_thread = threading.Thread(target=job.run, daemon=False, name="FolderJob")
@@ -629,7 +646,7 @@ class WildlifeDesktopApp(tk.Tk):
             total = info.get("total") or 1
             self.progress_var.set(event.file_index / total * 100)
         elif isinstance(event, JobError):
-            self._log(f"❌  {texts.job_error_text(event)}", "error")
+            self._log(f"❌  {texts.job_error_text(event, ref=self._run_ref())}", "error")
         elif isinstance(event, JobDone):
             self._finish(event, info)
 
@@ -654,8 +671,12 @@ class WildlifeDesktopApp(tk.Tk):
         return text
 
     def _log_file_done(self, event: FileDone, total: int):
-        for message, tag in texts.file_done_lines(event, total):
+        for message, tag in texts.file_done_lines(event, total, ref=self._run_ref()):
             self._log(message, tag)
+
+    def _run_ref(self):
+        log = getattr(self, "_job_log", None)
+        return log.run_id if log is not None else None
 
     def _finish(self, event: JobDone, info: dict):
         summary = event.summary

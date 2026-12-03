@@ -1,8 +1,13 @@
 """``%LOCALAPPDATA%\WWM\settings.json``: la configuración de la persona (F5-D8, HU-DS-04).
 
-Por ahora guarda ``requirements_warned_version`` (HU-DS-20: el aviso de requisitos, una vez por versión).
-HU-DS-22 le agrega el idioma de los nombres comunes y las últimas carpetas; HU-DS-19 las lee para el
-diagnóstico. Se escribe atómico; un archivo corrupto se ignora (con un aviso en el log) y se empieza vacío.
+Guarda:
+
+- ``requirements_warned_version`` (HU-DS-20: el aviso de requisitos, una vez por versión);
+- ``last_source`` y ``last_destination``: el último análisis (HU-DS-19 los usa para "Ver errores" y para anonimizar
+  el diagnóstico);
+- ``common_name_lang`` (``en`` | ``es``) y ``move_warning_shown`` (HU-DS-22).
+
+Se escribe atómico; un archivo corrupto se ignora (con un aviso en el log) y se empieza vacío.
 """
 
 import json
@@ -40,6 +45,15 @@ def get(key: str, default: Any = None) -> Any:
 
 
 def set_value(key: str, value: Any) -> None:
+    update(**{key: value})
+
+
+def update(**values: Any) -> None:
     data = load()
-    data[key] = value
+    data.update(values)
     save(data)
+
+
+def remember_analysis(source, destination) -> None:
+    """Al iniciar un análisis (F5-D8)."""
+    update(last_source=str(source), last_destination=str(destination))

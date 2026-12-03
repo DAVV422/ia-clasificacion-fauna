@@ -6,6 +6,7 @@ cada uno con ``classify_file`` y el preset de escritorio, aplica la acción inye
 interfaz nunca llama al pipeline. No importa ``tkinter``, así que se prueba sin ventana.
 """
 
+import gc
 import logging
 import os
 import queue
@@ -31,6 +32,27 @@ PROGRESS_INTERVAL_S = 0.25  # como mucho un evento de progreso cada 250 ms por a
 ApplyAction = Callable[[object, Path], object]  # devuelve un DesktopAction o un transfer.Saved (HU-DS-30)
 SAVE_STAGE = "save"  # HU-DS-31: el archivo ya está clasificado y se está guardando
 STOPPING_CODES = frozenset({"DISK_SPACE_LOW"})  # detienen el análisis; el archivo no cuenta como error (F3-D7)
+MEMORY_ATTEMPTS = 2  # HU-DS-19: un MemoryError se reintenta una vez, después de gc.collect()
+_TORCH_OOM = ("not enough memory", "defaultcpuallocator", "out of memory")
+
+
+def is_out_of_memory(exc: BaseException) -> bool:
+    """``MemoryError``, o el error de memoria de PyTorch (un ``RuntimeError`` con su mensaje)."""
+    if isinstance(exc, MemoryError):
+        return True
+    return isinstance(exc, RuntimeError) and any(m in str(exc).lower() for m in _TORCH_OOM)
+
+
+def is_locked(exc: BaseException) -> bool:
+    """Otro programa tiene el archivo abierto con bloqueo (``PermissionError``, ``winerror`` 32 o 33)."""
+    return isinstance(exc, PermissionError) or getattr(exc, "winerror", None) in (32, 33)
+
+
+def probe_readable(path: Path) -> None:
+    """Lee el primer byte: un archivo bloqueado por otro programa lanza ``PermissionError`` aquí (HU-DS-19), en lugar
+    de terminar como "no se pudo leer" (``cv2`` devuelve ``None``) o como error interno."""
+    with open(path, "rb") as fh:
+        fh.read(1)
 
 
 def list_media(source: Path) -> List[Path]:
@@ -68,6 +90,7 @@ class FolderJob:
         record: Optional[Record] = None,
         has_line: Optional[HasLine] = None,
         skip: Optional[Callable[[Path], bool]] = None,
+        run_id: Optional[str] = None,
     ):
         self.source = Path(source)
         self.models = models
@@ -83,6 +106,7 @@ class FolderJob:
         self.has_line = has_line
         self._local: Dict[str, Any] = {}
         self.skip = skip  # HU-DS-14: los ya procesados ("Continuar"); se evalúa después de reconcile()
+        self.run_id = run_id  # HU-DS-19: el código de referencia; va en cada línea del log JSON (job_id)
 
     def _tmp(self):
         if self.tmp_context is not None:
@@ -92,6 +116,15 @@ class FolderJob:
         return paths.file_tmp()
 
     def run(self) -> JobSummary:
+        from desktop import logging_setup
+
+        logging_setup.set_job_id(self.run_id)
+        try:
+            return self._run()
+        finally:
+            logging_setup.set_job_id(None)
+
+    def _run(self) -> JobSummary:
         t0 = self.clock()
         if self.dest is not None and is_same_or_inside(self.dest, self.source):  # CB-90 (F2-D6)
             self.events.put(JobError("SAME_OR_NESTED_FOLDER"))
@@ -180,18 +213,32 @@ class FolderJob:
                 last["t"], last["stage"] = now, stage
                 self.events.put(Progress(index, path.name, stage, done, total))
 
-        try:
-            with self._tmp():
-                result = self.classify(
-                    path, path.name, self.config, self.models, on_progress=on_progress, should_stop=self.stop.is_set
-                )
-        except PipelineCancelled:
-            return FileDone(index, path.name, "cancelled", self._ms(t0))
-        except PipelineError as err:
-            return self._error(index, path, t0, err.code, err.message)
-        except Exception as exc:  # un archivo raro no detiene la carpeta
-            logger.exception("Falló la clasificación de %s", path.name)
-            return self._error(index, path, t0, "IA_INTERNAL", str(exc))
+        result = None
+        for attempt in range(1, MEMORY_ATTEMPTS + 1):
+            try:
+                probe_readable(path)
+                with self._tmp():
+                    result = self.classify(
+                        path, path.name, self.config, self.models, on_progress=on_progress, should_stop=self.stop.is_set
+                    )
+                break
+            except PipelineCancelled:
+                return FileDone(index, path.name, "cancelled", self._ms(t0))
+            except PipelineError as err:
+                return self._error(index, path, t0, err.code, err.message)
+            except Exception as exc:  # un archivo raro no detiene la carpeta
+                if is_locked(exc):
+                    logger.warning("%s está en uso por otro programa: queda en el origen", path.name)
+                    return self._error(index, path, t0, "FILE_LOCKED", str(exc))
+                if is_out_of_memory(exc):
+                    if attempt < MEMORY_ATTEMPTS:
+                        logger.warning("Sin memoria con %s; se libera y se reintenta una vez", path.name)
+                        gc.collect()
+                        continue
+                    logger.error("Sin memoria con %s después del reintento", path.name)
+                    return self._error(index, path, t0, "OUT_OF_MEMORY", str(exc) or "MemoryError")
+                logger.exception("Falló la clasificación de %s", path.name)
+                return self._error(index, path, t0, "IA_INTERNAL", str(exc))
 
         # HU-DS-31 (F3-D5): hasta aquí, Detener cancela (no se escribió nada). Desde aquí, la sección de guardado
         # (diario, fotograma, copia o movimiento y línea) no consulta stop: siempre termina.
