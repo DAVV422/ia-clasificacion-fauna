@@ -50,6 +50,8 @@ def test_detect_real_image_and_video(client, name):
     from wwm_pipeline.contract import ApiEnvelope, DetectResult
 
     taxon, truncated = CASES[name]
+    if not (ESTACION_1 / name).is_file():  # la carpeta depurada (03/12/2026) ya no trae los videos unidos de 24–52 s
+        pytest.skip(f"{name} no está en {ESTACION_1}")
     with open(ESTACION_1 / name, "rb") as f:
         r = client.post("/api/v1/detect", files={"file": (name, f)}, data={"file_name": name})
     assert r.status_code == 200, r.text[:500]

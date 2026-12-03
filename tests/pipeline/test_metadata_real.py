@@ -22,7 +22,7 @@ def test_duration_on_estacion_1():
     import cv2
 
     videos = sorted(ESTACION_1.glob("*.mp4"))
-    assert len(videos) == 26
+    assert videos  # 26 en la versión con videos unidos, 12 en la depurada
     mismatched = 0
     for video in videos:
         info = probe(video, MediaType.VIDEO)

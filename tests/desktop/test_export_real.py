@@ -63,9 +63,7 @@ def test_estacion_1_package_size_and_validity(tmp_path, monkeypatch):
 
     result = export_package(dest)
     check_export(result.path)
-    # CA-9 estimaba < 3 MB; con calidad 80 el real da 3,15 MiB (27 fotogramas de hasta 960x540, ~120 KB c/u).
-    # Lo que cuenta para la web es la proyección a 340 archivos; este tope solo detecta un salto de tamaño.
-    assert result.size_bytes < 4 * 1024 * 1024, result.size_bytes
+    assert result.size_bytes < 3 * 1024 * 1024, result.size_bytes  # CA-9
     per_frame = result.size_bytes / max(1, result.evidence_files)
     assert per_frame * 92 < 15 * 1024 * 1024  # la proyección a 340 archivos con 92 fotogramas
     print(
