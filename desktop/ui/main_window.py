@@ -220,6 +220,9 @@ class MainWindow(tk.Tk):
             label="Ver errores del último análisis", command=lambda: help_dialogs.show_last_errors(self)
         )
         help_menu.add_separator()
+        help_menu.add_command(label="Contactar al equipo de desarrollo", command=lambda: help_dialogs.contact(self))
+        help_menu.add_command(label="Código fuente (GitHub)", command=lambda: help_dialogs.open_url(texts.REPO_URL))
+        help_menu.add_separator()
         help_menu.add_command(label="Acerca de", command=lambda: help_dialogs.show_about(self))
         menubar.add_cascade(label="Ayuda", menu=help_menu, underline=1)
         self.config(menu=menubar)
@@ -279,6 +282,16 @@ class MainWindow(tk.Tk):
         self.header = header
         footer = tk.Frame(self, bg=t.BG_DARK, padx=18, pady=3)
         footer.pack(fill="x", side="bottom")
+        # Créditos de apoyo: los logos de WWF y FUNDESOC; si faltan, el texto solo
+        self.support_logos = [
+            img for img in (help_dialogs.logo_image(n, 26) for n in help_dialogs.SUPPORT_LOGOS) if img
+        ]
+        support_text = texts.SUPPORT_LABEL if self.support_logos else texts.SUPPORT_TEXT
+        tk.Label(footer, text=support_text, bg=t.BG_DARK, fg=t.TEXT_DIM, font=("Segoe UI", 8, "italic")).pack(
+            side="left", padx=(0, 8)
+        )
+        for img in self.support_logos:
+            tk.Label(footer, image=img, bg=t.BG_DARK).pack(side="left", padx=(0, 10))
         tk.Label(
             footer,
             text="Desarrollado por CETERIS404 para WWF Bolivia · InnovaHack 2026",

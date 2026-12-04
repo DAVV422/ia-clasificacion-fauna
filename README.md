@@ -21,6 +21,19 @@ El repositorio tiene tres productos que comparten el mismo *pipeline* (`wwm_pipe
 | **ia-fake** | `fake/` | El mismo contrato con respuestas fijas, sin modelos. Para desarrollar el back y el front |
 | **App de escritorio** | `desktop/` | Clasifica carpetas enteras sin internet (Windows, con instalador) |
 
+### Con el apoyo de
+
+Desarrollado por **CETERIS404** con el apoyo de **WWF Bolivia** y **FUNDESOC** (InnovaHack 2026).
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/wwf.png">
+    <img src="public/wwf-readme.png" alt="WWF" height="80">
+  </picture>
+  &nbsp;&nbsp;&nbsp;
+  <img src="public/fundesoc.png" alt="FUNDESOC" height="80">
+</p>
+
 ---
 
 ## Contenido
@@ -34,6 +47,7 @@ El repositorio tiene tres productos que comparten el mismo *pipeline* (`wwm_pipe
 - [ia-fake](#-ia-fake-desarrollo-sin-modelos)
 - [App de escritorio](#️-app-de-escritorio)
 - [Tests y calidad](#-tests-y-calidad)
+- [Contacto](#contacto)
 - [Licencia](#licencia)
 
 ---
@@ -397,6 +411,15 @@ python -m ruff check . && python -m mypy
 - `tests/api/test_contract_suite.py` compara la IA real con ia-fake: mismas claves y mismos códigos de error.
 - Los tests de integración usan los modelos de `%LOCALAPPDATA%\WWM\models` (o `MODELS_DIR`) y se saltan si no
   están.
+
+---
+
+## Contacto
+
+- **Equipo de desarrollo (CETERIS404):** [LinkedIn de Diego](https://www.linkedin.com/in/davv42216/)
+- **Errores y sugerencias:** abre un *issue* en [GitHub](https://github.com/DAVV422/ia-clasificacion-fauna/issues).
+- **Desde la app de escritorio:** *Ayuda → Contactar al equipo de desarrollo* (adjunta el archivo de
+  *Ayuda → Exportar diagnóstico*).
 
 ---
 

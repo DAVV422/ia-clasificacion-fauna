@@ -222,6 +222,23 @@ MOVE_WARNING = (
     "Cada archivo se verifica (tamaño y sha256) antes de borrar el original.",
 )
 SPANISH_COUNT = 135
+
+# Créditos y contacto (pie de la ventana, Acerca de y menú Ayuda)
+SUPPORT_LABEL = "Con el apoyo de"
+SUPPORT_TEXT = "Con el apoyo de WWF y FUNDESOC"
+CREDITS = "Desarrollado por CETERIS404 con el apoyo de WWF Bolivia y FUNDESOC (InnovaHack 2026)."
+CONTACT_EMAIL = "diegoalberto42216@gmail.com"
+LINKEDIN_URL = "https://www.linkedin.com/in/davv42216/"
+REPO_URL = "https://github.com/DAVV422/ia-clasificacion-fauna"
+
+
+def contact_mailto(version: str) -> str:
+    """El enlace ``mailto:`` con el asunto ya escrito (la versión ayuda a soporte)."""
+    from urllib.parse import quote
+
+    return f"mailto:{CONTACT_EMAIL}?subject={quote(f'WWM Clasificador v{version}')}"
+
+
 LANG_WARNING = (
     "Nombres comunes en español",
     f"Los nombres en español cubren {SPANISH_COUNT} especies de Bolivia; las demás siguen en inglés.\n\n"

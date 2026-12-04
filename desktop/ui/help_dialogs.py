@@ -1,5 +1,7 @@
 """El menú Ayuda (HU-DS-19, E-12): información del sistema, exportar diagnóstico, ver errores y acerca de."""
 
+import os
+import sys
 import threading
 import tkinter as tk
 from pathlib import Path
@@ -12,8 +14,6 @@ from desktop.ui import texts
 from desktop.ui import theme as t
 
 ABOUT_TEXT = (
-    "WWM Clasificador de cámaras trampa — v{version}\n\n"
-    "Desarrollado por CETERIS404 para WWF Bolivia (InnovaHack 2026).\n\n"
     "Modelos:\n"
     "  • MegaDetector v5a — Microsoft AI for Good / Dan Morris (MIT)\n"
     "  • SpeciesNet 4.0.2a — Google (Apache 2.0)\n\n"
@@ -21,9 +21,114 @@ ABOUT_TEXT = (
     "revisa los fotogramas antes de usar los datos."
 )
 
+SUPPORT_LOGOS = ("wwf.png", "fundesoc.png")  # en public/, con fondo transparente para el tema oscuro
 
-def show_about(parent) -> None:
-    messagebox.showinfo("Acerca de", ABOUT_TEXT.format(version=__version__), parent=parent)
+
+def logo_image(name: str, height: int):
+    """Un logo de ``public/`` escalado a ``height`` px, o ``None`` si falta (la ventana sigue sin él)."""
+    try:
+        from PIL import Image, ImageTk
+
+        from desktop import paths
+
+        path = paths.resource_dir() / "public" / name
+        if not path.is_file():
+            return None
+        img = Image.open(path)
+        img = img.resize((max(1, round(img.size[0] * height / img.size[1])), height), Image.Resampling.LANCZOS)
+        return ImageTk.PhotoImage(img)
+    except Exception:
+        return None
+
+
+def open_url(url: str) -> bool:
+    """Abre un enlace (web o ``mailto:``) con el programa del sistema. ``False`` si no hay ninguno."""
+    try:
+        if sys.platform == "win32":
+            os.startfile(url)  # type: ignore[attr-defined]
+            return True
+        import webbrowser  # pragma: no cover - la app es solo para Windows
+
+        return webbrowser.open(url)  # pragma: no cover
+    except OSError:
+        return False
+
+
+def contact(parent) -> None:
+    """Abre el correo con el asunto escrito; sin programa de correo, muestra la dirección para copiarla."""
+    if open_url(texts.contact_mailto(__version__)):
+        return
+    parent.clipboard_clear()
+    parent.clipboard_append(texts.CONTACT_EMAIL)
+    messagebox.showinfo(
+        "Contactar al equipo de desarrollo",
+        f"No hay un programa de correo configurado en este equipo.\n\n"
+        f"Escribe a {texts.CONTACT_EMAIL} (ya está copiado al portapapeles).",
+        parent=parent,
+    )
+
+
+def _link(parent, text: str, command) -> tk.Label:
+    label = tk.Label(
+        parent, text=text, bg=t.BG_DARK, fg=t.INFO_FG, font=(*t.FONT_SMALL, "underline"), cursor="hand2", anchor="w"
+    )
+    label.bind("<Button-1>", lambda e: command())
+    return label
+
+
+def show_about(parent) -> tk.Toplevel:
+    """Acerca de: versión, créditos con los logos de WWF y FUNDESOC, contacto y código fuente."""
+    win = tk.Toplevel(parent)
+    win.title("Acerca de")
+    win.configure(bg=t.BG_DARK, padx=20, pady=16)
+    win.transient(parent)
+    win.resizable(False, False)
+    tk.Label(
+        win,
+        text=texts.WINDOW_TITLE.format(version=__version__),
+        bg=t.BG_DARK,
+        fg=t.TEXT_MAIN,
+        font=t.FONT_BOLD,
+        anchor="w",
+    ).pack(fill="x")
+    tk.Label(win, text=texts.CREDITS, bg=t.BG_DARK, fg=t.TEXT_MAIN, font=t.FONT_SMALL, anchor="w", justify="left").pack(
+        fill="x", pady=(8, 6)
+    )
+
+    logos = tk.Frame(win, bg=t.BG_DARK)
+    logos.pack(anchor="w", pady=(0, 10))
+    win.logos = [img for img in (logo_image(name, 56) for name in SUPPORT_LOGOS) if img]  # type: ignore[attr-defined]
+    for img in win.logos:  # type: ignore[attr-defined]
+        tk.Label(logos, image=img, bg=t.BG_DARK).pack(side="left", padx=(0, 16))
+
+    tk.Label(
+        win,
+        text=ABOUT_TEXT,
+        bg=t.BG_DARK,
+        fg=t.TEXT_DIM,
+        font=t.FONT_SMALL,
+        anchor="w",
+        justify="left",
+        wraplength=460,
+    ).pack(fill="x")
+
+    links = tk.Frame(win, bg=t.BG_DARK)
+    links.pack(fill="x", pady=(10, 0))
+    for title, text, command in (
+        ("Contacto:", texts.CONTACT_EMAIL, lambda: contact(win)),
+        ("LinkedIn:", texts.LINKEDIN_URL, lambda: open_url(texts.LINKEDIN_URL)),
+        ("Código fuente:", texts.REPO_URL, lambda: open_url(texts.REPO_URL)),
+    ):
+        row = tk.Frame(links, bg=t.BG_DARK)
+        row.pack(fill="x")
+        tk.Label(row, text=title, bg=t.BG_DARK, fg=t.TEXT_DIM, font=t.FONT_SMALL, width=13, anchor="w").pack(
+            side="left"
+        )
+        _link(row, text, command).pack(side="left")
+
+    t.button(win, "Cerrar", win.destroy).pack(anchor="e", pady=(14, 0))
+    win.bind("<Escape>", lambda e: win.destroy())
+    return win
 
 
 def last_analysis_errors() -> Tuple[Optional[str], List[Tuple[str, str]]]:

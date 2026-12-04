@@ -16,6 +16,9 @@ SETUPTOOLS_VENDOR = os.path.join(os.path.dirname(setuptools.__file__), "_vendor"
 datas = [
     (os.path.join(ROOT, "public", "logo.ico"), "public"),
     (os.path.join(ROOT, "public", "logo.jpeg"), "public"),
+    # Logos de apoyo (pie de la ventana y Acerca de)
+    (os.path.join(ROOT, "public", "wwf.png"), "public"),
+    (os.path.join(ROOT, "public", "fundesoc.png"), "public"),
     # HU-IA-14: nombres comunes en español (wwm_pipeline/taxonomy.py los busca junto al módulo)
     (os.path.join(ROOT, "wwm_pipeline", "data", "common_names_es.csv"), os.path.join("wwm_pipeline", "data")),
     # HU-DS-11: el código de YOLOv5 que carga MegaDetector sin torch.hub remoto (wwm_pipeline.models busca
