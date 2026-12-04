@@ -48,8 +48,8 @@ class JobSummary:
     with_animals: int = 0
     without_animals: int = 0
     errors: int = 0
-    relocated: int = 0  # copiados o movidos a una carpeta de especie, género o familia
-    left_in_place: int = 0  # quedaron en el origen (incluye los errores)
+    relocated: int = 0  # copiados o movidos a una carpeta (taxón, vacio-desconocido, personas, vehiculos, con_error)
+    left_in_place: int = 0  # quedaron en el origen: errores que no se pudieron apartar (bloqueado, falló la copia)
     not_deleted: int = 0  # "mover" que quedó como copia porque el original estaba en uso (F3-D8)
     stopped: bool = False
     elapsed_ms: int = 0
