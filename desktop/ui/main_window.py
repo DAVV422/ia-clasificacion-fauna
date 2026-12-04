@@ -20,7 +20,7 @@ from typing import List, Optional
 from desktop import __version__, paths
 from desktop import camera_info as ci
 from desktop import settings as user_settings
-from desktop.job.actions import make_species_action
+from desktop.job.actions import make_relocate_action
 from desktop.job.events import FileDone, JobDone, JobError, JobStarted, Progress
 from desktop.job.folder_job import FolderJob, configure_threads, list_media
 from desktop.job.job_log import JobLog
@@ -694,7 +694,7 @@ class MainWindow(tk.Tk):
             self.models,
             self.job_events,
             self.stop_event,
-            apply_action=make_species_action(dest, action),
+            apply_action=make_relocate_action(dest, action, previous_error_copy=log.error_copy),
             config=self.pipeline_config(),
             dest=dest,
             record=log.append,

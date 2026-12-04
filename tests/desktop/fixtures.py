@@ -35,21 +35,22 @@ F_SET_SINT: Dict[str, str] = {
     "danado_j.mp4": "broken",
     "raw_k.cr2": "unsupported",
 }
-STAYS_IN_PLACE = {
-    "orden_e.mp4",
-    "vacio_f.mp4",
-    "vacio_g.jpg",
-    "persona_h.mp4",
-    "vehiculo_i.jpg",
-    "danado_j.mp4",
-    "raw_k.cr2",
-}
-RELOCATED = {
+STAYS_IN_PLACE = {"raw_k.cr2"}  # no es un formato soportado: ni se lista
+# Fauna: la carpeta de su taxón, con fotograma, y el fotograma va en el paquete.
+ANIMALS = {
     "especie_a.mp4": "panthera_onca_jaguar",
     "especie_b.jpg": "panthera_onca_jaguar",
     "genero_c.mp4": "dasyprocta_sp",
     "familia_d.mp4": "felidae_fam",
+    "orden_e.mp4": "galliformes_ord",
 }
+# Con fotograma en la carpeta local (fauna, persona y vehículo).
+WITH_FRAME = {**ANIMALS, "persona_h.mp4": "personas", "vehiculo_i.jpg": "vehiculos"}
+# Sin fotograma: vacío y el error de análisis (danado_j.mp4: IA_DECODE_FAILED).
+WITHOUT_FRAME = {"vacio_f.mp4": "vacio-desconocido", "vacio_g.jpg": "vacio-desconocido", "danado_j.mp4": "con_error"}
+RELOCATED = {**WITH_FRAME, **WITHOUT_FRAME}  # todo lo listado tiene carpeta
+# El orden de guardado: list_media ordena por nombre, así que danado_j.mp4 va primero.
+SAVE_ORDER = sorted(RELOCATED, key=str.lower)
 
 
 def frame(i: int, value: int):

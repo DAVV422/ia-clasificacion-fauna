@@ -29,6 +29,15 @@ STAGE_TEXT = {
 ETA_FROM_FILE = 3
 
 
+def is_fauna(event) -> bool:
+    """``FileDone`` de un animal (de especie a clase), por la categoría de su resultado o de su línea."""
+    result = getattr(event, "result", None)
+    category = getattr(getattr(result, "decision", None), "category", None)
+    if category is None:
+        category = getattr(getattr(event, "line", None), "category", None)
+    return getattr(category, "value", category) == "animal"
+
+
 class ProgressTracker:
     def __init__(self, clock: Callable[[], float] = time.monotonic):
         self.clock = clock
@@ -60,7 +69,7 @@ class ProgressTracker:
             self.durations.append(event.elapsed_ms / 1000)
             if event.status == "error":
                 self.errors += 1
-            elif getattr(event.action, "destination_folder", None):
+            elif is_fauna(event):  # todos van a una carpeta: cuenta la categoría, no si se reubicó
                 self.classified += 1
             else:
                 self.without_species += 1

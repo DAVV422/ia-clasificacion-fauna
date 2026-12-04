@@ -195,8 +195,7 @@ class PackageLine(_Lenient):
                 raise ValueError("error_code es obligatorio con status=error")
             if self.category is not None or self.taxonomy is not None or self.evidence is not None:
                 raise ValueError("una línea con status=error no lleva category, taxonomy ni evidence")
-            if self.desktop_action.type is not DesktopActionType.LEFT_IN_PLACE:
-                raise ValueError("un archivo con error siempre queda en el origen (left_in_place)")
+            # Un error de análisis se aparta en con_error (copy/move); los demás quedan en el origen (left_in_place).
             return self
 
         # status = done
@@ -216,8 +215,7 @@ class PackageLine(_Lenient):
             )
         if self.evidence is not None and self.evidence.file != f"evidence/{self.file_sha256}.jpg":
             raise ValueError("evidence.file debe ser evidence/<file_sha256>.jpg")
-        if self.desktop_action.type is not DesktopActionType.LEFT_IN_PLACE and not is_animal:
-            raise ValueError("solo los archivos con animal se copian o mueven")
+        # Toda categoría puede copiarse o moverse (vacio-desconocido, personas, vehiculos, carpeta de taxón).
         return self
 
 

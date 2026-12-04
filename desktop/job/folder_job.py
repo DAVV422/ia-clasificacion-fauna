@@ -31,7 +31,9 @@ SUPPORTED_EXTENSIONS = IMAGE_EXTENSIONS | VIDEO_EXTENSIONS
 PROGRESS_INTERVAL_S = 0.25  # como mucho un evento de progreso cada 250 ms por archivo
 ApplyAction = Callable[[object, Path], object]  # devuelve un DesktopAction o un transfer.Saved (HU-DS-30)
 SAVE_STAGE = "save"  # HU-DS-31: el archivo ya está clasificado y se está guardando
-STOPPING_CODES = frozenset({"DISK_SPACE_LOW"})  # detienen el análisis; el archivo no cuenta como error (F3-D7)
+# Detienen el análisis; el archivo no cuenta como error (F3-D7). MODEL_LOAD_FAILED es una falla de la app, no del
+# archivo: seguir mandaría la carpeta entera a con_error.
+STOPPING_CODES = frozenset({"DISK_SPACE_LOW", "MODEL_LOAD_FAILED"})
 MEMORY_ATTEMPTS = 2  # HU-DS-19: un MemoryError se reintenta una vez, después de gc.collect()
 _TORCH_OOM = ("not enough memory", "defaultcpuallocator", "out of memory")
 
@@ -225,6 +227,11 @@ class FolderJob:
             except PipelineCancelled:
                 return FileDone(index, path.name, "cancelled", self._ms(t0))
             except PipelineError as err:
+                if err.code in STOPPING_CODES:
+                    logger.error("Se detiene el análisis en %s: %s", path.name, err.code)
+                    return FileDone(
+                        index, path.name, "cancelled", self._ms(t0), error_code=err.code, error_message=err.message
+                    )
                 return self._error(index, path, t0, err.code, err.message)
             except Exception as exc:  # un archivo raro no detiene la carpeta
                 if is_locked(exc):
@@ -282,8 +289,10 @@ class FolderJob:
             self.record(line, extra)
 
     def _error(self, index: int, path: Path, t0: float, code: str, message: str, result=None) -> FileDone:
-        """El archivo queda en el origen; la línea del registro lleva el código (HU-DS-02 CA-2)."""
+        """La línea del registro lleva el código (HU-DS-02 CA-2). Un error de análisis se aparta en ``con_error``
+        (``RelocateAction.relocate_error``); los demás, o si apartarlo falla, quedan en el origen."""
         line = None
+        sha = size = None
         try:
             if result is not None and result.sha256:
                 sha, size = result.sha256, result.size_bytes
@@ -294,6 +303,36 @@ class FolderJob:
             line = error_line(path.name, sha, size, code)
         except OSError:
             logger.warning("No se pudo leer %s ni para su sha256; solo queda en el log", path.name)
+        relocate = getattr(self.apply_action, "relocate_error", None)
+        if line is not None and relocate is not None:
+            try:
+                outcome = relocate(path, code, sha, size)
+            except ActionError as exc:
+                if exc.code in STOPPING_CODES:
+                    logger.error("Se detiene el análisis en %s: %s", path.name, exc.code)
+                    return FileDone(
+                        index, path.name, "cancelled", self._ms(t0), error_code=exc.code, error_message=exc.message
+                    )
+                logger.exception("No se pudo apartar %s en con_error (%s); queda en el origen", path.name, exc.code)
+                outcome = LEFT_IN_PLACE
+            except OSError:
+                logger.exception("No se pudo apartar %s en con_error; queda en el origen", path.name)
+                outcome = LEFT_IN_PLACE
+            if isinstance(outcome, Saved):  # HU-DS-30: la línea va antes de cerrar el diario
+                self._record(outcome.line, outcome.extra)
+                outcome.commit()
+                return FileDone(
+                    index,
+                    path.name,
+                    "error",
+                    self._ms(t0),
+                    result=result,
+                    action=outcome.line.desktop_action,
+                    error_code=code,
+                    error_message=message,
+                    line=outcome.line,
+                    warning_code=outcome.warning_code,
+                )
         self._record(line, self._local)
         return FileDone(
             index,

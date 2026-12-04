@@ -11,7 +11,7 @@ from desktop import camera_info as ci
 from desktop import export
 from desktop.export import ExportError, check_export, export_package
 from desktop.job.job_log import JobLog
-from tests.desktop.fixtures import RELOCATED, write_f_set_sint
+from tests.desktop.fixtures import ANIMALS, RELOCATED, write_f_set_sint
 from tests.desktop.test_job_log import data_dir, run  # noqa: F401 - fixture
 from wwm_pipeline.package import Manifest, PackageLine, count_lines
 from wwm_pipeline.package_validator import validate_package
@@ -72,7 +72,7 @@ def test_export_package_structure(dest):
     _, lines, names, infos, _ = read_zip(result.path)
     evidence = [n for n in names if n.startswith("evidence/")]
     assert set(names) == {"manifest.json", "classifications.jsonl", *evidence}
-    assert len(evidence) == len(RELOCATED) == result.evidence_files
+    assert len(evidence) == len(ANIMALS) == result.evidence_files  # persona y vehículo: solo en la carpeta local
     assert infos["manifest.json"].compress_type == zipfile.ZIP_DEFLATED
     assert all(infos[n].compress_type == zipfile.ZIP_STORED for n in evidence)
     assert not list((dest / "_wwm").glob("*.part"))
@@ -180,8 +180,7 @@ def test_missing_frame_is_left_out(dest):
     (folder / "especie_a_fotograma.jpg").unlink()
     result = export_package(dest, now=NOW)
     names = [x.file_name for x in result.left_out]
-    assert "especie_a.mp4" in names
-    assert "orden_e.mp4" in names  # animal hasta orden: quedó en el origen, sin fotograma en disco
+    assert names == ["especie_a.mp4"]  # orden_e.mp4 ya tiene su carpeta y su fotograma: va en el paquete
     _, lines, _, _, _ = read_zip(result.path)
     assert "especie_a.mp4" not in {x["file_name"] for x in lines}
     assert validate_package(result.path).ok

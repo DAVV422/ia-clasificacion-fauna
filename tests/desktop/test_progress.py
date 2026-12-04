@@ -14,9 +14,10 @@ class Clock:
         return self.now
 
 
-def done(i, status="done", seconds=10, folder=None, name=None):
+def done(i, status="done", seconds=10, folder=None, name=None, category=None):
     action = SimpleNamespace(destination_folder=folder)
-    return FileDone(i, name or f"f{i}.mp4", status, int(seconds * 1000), action=action)
+    result = SimpleNamespace(decision=SimpleNamespace(category=category)) if category else None
+    return FileDone(i, name or f"f{i}.mp4", status, int(seconds * 1000), result=result, action=action)
 
 
 def test_stage_text():
@@ -46,10 +47,10 @@ def test_live_counters():
     tracker = ProgressTracker(Clock())
     tracker.on_event(JobStarted(5))
     events = [
-        done(1, folder="panthera_onca_jaguar"),
-        done(2),
-        done(3, status="error"),
-        done(4, folder="felidae_fam"),
+        done(1, folder="panthera_onca_jaguar", category="animal"),
+        done(2, folder="vacio-desconocido", category="blank"),  # también tiene carpeta: cuenta la categoría
+        done(3, status="error", folder="con_error"),
+        done(4, folder="galliformes_ord", category="animal"),
         done(5, status="cancelled"),
     ]
     for event in events:

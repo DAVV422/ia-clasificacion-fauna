@@ -53,7 +53,7 @@ def run(src, dest, action="copy", log=None, stop=None, classify=classify_file, f
             SetModels(),
             events,
             stop or threading.Event(),
-            make_species_action(dest, action, volume=False, **kwargs),
+            make_species_action(dest, action, volume=False, previous_error_copy=log.error_copy, **kwargs),
             dest=dest,
             classify=classify,
             record=log.append,
@@ -104,7 +104,10 @@ def test_joblog_lines_validate_package_schema(sd, tmp_path):
     by_name = {x["file_name"]: x["local"] for x in lines}
     assert by_name["especie_a.mp4"]["destination_file"] == "panthera_onca_jaguar/especie_a.mp4"
     assert by_name["especie_a.mp4"]["evidence_file"] == "panthera_onca_jaguar/especie_a_fotograma.jpg"
-    assert by_name["vacio_f.mp4"]["destination_file"] is None
+    assert by_name["vacio_f.mp4"]["destination_file"] == "vacio-desconocido/vacio_f.mp4"
+    assert by_name["vacio_f.mp4"]["evidence_file"] is None
+    assert by_name["persona_h.mp4"]["evidence_file"] == "personas/persona_h_fotograma.jpg"  # solo local
+    assert by_name["danado_j.mp4"]["destination_file"] == "con_error/danado_j.mp4"
     header = json.loads((dest / "_wwm" / "analisis.json").read_text(encoding="utf-8"))
     assert header["source"] == str(sd) and header["action"] == "copy" and header["app_version"]
 
@@ -164,6 +167,32 @@ def test_resume_skips_done_and_retries_errors(sd, tmp_path):
     assert set(after) == {p.name for p in list_media(sd)} - {"danado_j.mp4"} and set(after.values()) == {1}
     for name, folder in RELOCATED.items():  # ninguna copia repetida
         assert not list((dest / folder).glob(f"{Path(name).stem} (*"))
+
+
+def test_retried_error_leaves_con_error_when_it_succeeds(sd, tmp_path):
+    """ "Copiar": un error de análisis se copió a con_error; al continuar se analiza bien → la copia vieja se borra."""
+    from wwm_pipeline.errors import PipelineError
+
+    dest = tmp_path / "out"
+
+    def flaky(path, *args, **kwargs):
+        if path.name == "especie_a.mp4":
+            raise PipelineError("IA_INTERNAL", "falló una vez")
+        return classify_file(path, *args, **kwargs)
+
+    run(sd, dest, classify=flaky)
+    assert (dest / "con_error" / "especie_a.mp4").exists()
+    log = JobLog(dest)
+    log.start(sd, "copy")
+    sha_a = [x for x in raw_lines(dest) if x["file_name"] == "especie_a.mp4"][0]["file_sha256"]
+    assert log.error_copy("especie_a.mp4", sha_a) == "con_error/especie_a.mp4"
+    assert log.error_copy("danado_j.mp4", "0" * 64) is None
+    log.close()
+
+    run(sd, dest)  # "Continuar"
+    assert not (dest / "con_error" / "especie_a.mp4").exists()
+    assert (dest / "panthera_onca_jaguar" / "especie_a.mp4").exists() and (sd / "especie_a.mp4").exists()
+    assert sorted(p.name for p in (dest / "con_error").iterdir()) == ["danado_j.mp4"]  # el otro error, sin duplicar
 
 
 def test_nothing_left_to_do(sd, tmp_path):

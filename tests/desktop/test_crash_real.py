@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from desktop.job.transfer import journal_path
-from tests.desktop.fixtures import RELOCATED, STAYS_IN_PLACE, write_f_set_sint
+from tests.desktop.fixtures import RELOCATED, STAYS_IN_PLACE, WITH_FRAME, write_f_set_sint
 from tests.desktop.test_move_verified import Log, run_job
 
 pytest.importorskip("cv2")
@@ -80,7 +80,7 @@ def test_kill_process_during_move(tmp_path, step):
     for name, folder in RELOCATED.items():
         assert not (src / name).exists(), name
         assert sha(dest / folder / name) == hashes[name]
-        assert (dest / folder / f"{Path(name).stem}_fotograma.jpg").exists()
+        assert (dest / folder / f"{Path(name).stem}_fotograma.jpg").exists() == (name in WITH_FRAME)
         assert not list((dest / folder).glob(f"{Path(name).stem} (*"))  # ningún duplicado
     assert {p.name for p in src.iterdir()} == STAYS_IN_PLACE
-    assert len(list(dest.rglob("*_fotograma.jpg"))) == len(RELOCATED)
+    assert len(list(dest.rglob("*_fotograma.jpg"))) == len(WITH_FRAME)

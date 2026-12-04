@@ -160,18 +160,33 @@ def test_evidence_removed_if_copy_fails(one_video, tmp_path, monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# CA-8 · Persona y vehículo, sin fotograma (F2-D2, F2-D9)
+# CA-8 · Persona y vehículo: fotograma solo en la carpeta local, nunca en la línea ni en el paquete (F2-D2, F2-D9)
 # ---------------------------------------------------------------------------
-@pytest.mark.parametrize("category_id", [1, 2])
-def test_person_evidence_never_written(tmp_path, data_dir, category_id):
+@pytest.mark.parametrize("category_id,folder", [(1, "personas"), (2, "vehiculos")])
+def test_person_evidence_only_in_local_folder(tmp_path, data_dir, category_id, folder):
     src = tmp_path / "SD"
     src.mkdir()
     write_video(src / "persona.mp4")
     dest = tmp_path / "out"
     done = run(src, dest, action="move", models=FakeModels(category_id=category_id))["persona.mp4"]
-    assert done.line.evidence is None and (src / "persona.mp4").exists()
+    assert done.line.evidence is None  # la línea (y el paquete) van sin fotograma
+    assert done.line.desktop_action.destination_folder == folder
+    assert not (src / "persona.mp4").exists() and (dest / folder / "persona.mp4").exists()
     jpgs = [p for root in (dest, data_dir, src) if root.exists() for p in root.rglob("*.jpg")]
-    assert jpgs == []
+    assert jpgs == [dest / folder / "persona_fotograma.jpg"]
+    assert decode(jpgs[0]) is not None
+
+
+def test_blank_goes_without_evidence(tmp_path, data_dir):
+    src = tmp_path / "SD"
+    src.mkdir()
+    write_video(src / "vacio.mp4", value=40)  # FakeModels: oscuro → sin detecciones
+    dest = tmp_path / "out"
+    done = run(src, dest)["vacio.mp4"]
+    assert done.result.decision.category == "blank"
+    assert done.line.desktop_action.destination_folder == "vacio-desconocido"
+    assert (dest / "vacio-desconocido" / "vacio.mp4").exists() and (src / "vacio.mp4").exists()
+    assert not list(dest.rglob("*.jpg"))
 
 
 # ---------------------------------------------------------------------------

@@ -14,7 +14,7 @@ from desktop.job.actions import make_species_action
 from desktop.job.events import FileDone, JobError
 from desktop.job.folder_job import FolderJob, list_media
 from desktop.job.transfer import SimulatedCrash, journal_path, reconcile
-from tests.desktop.fixtures import RELOCATED, STAYS_IN_PLACE, SetModels, write_f_set_sint
+from tests.desktop.fixtures import RELOCATED, SAVE_ORDER, STAYS_IN_PLACE, WITH_FRAME, SetModels, write_f_set_sint
 
 pytest.importorskip("cv2")
 DiskUsage = namedtuple("DiskUsage", "total used free")
@@ -36,9 +36,18 @@ class Log:
 
     def __init__(self):
         self.lines = []
+        self.local = {}
 
     def record(self, line, extra):
         self.lines.append(line)
+        self.local[(line.file_name, line.file_sha256)] = (line, extra or {})
+
+    def error_copy(self, name, sha256):
+        """Como ``JobLog.error_copy``: la copia en con_error de un error anterior (solo con "copiar")."""
+        line, extra = self.local.get((name, sha256), (None, {}))
+        if line is None or line.status.value != "error" or line.desktop_action.type.value != "copy":
+            return None
+        return extra.get("destination_file")
 
     def has_line(self, line):
         return any(
@@ -61,7 +70,7 @@ def run_job(src, dest, action, log=None, **kwargs):
         kwargs.pop("models", SetModels()),
         events,
         kwargs.pop("stop", threading.Event()),
-        make_species_action(dest, action, **kwargs),
+        make_species_action(dest, action, previous_error_copy=log.error_copy, **kwargs),
         dest=dest,
         record=log.record,
         has_line=log.has_line,
@@ -109,7 +118,7 @@ def test_move_verified_happy_path(sd, tmp_path):
     for name, folder in RELOCATED.items():
         assert not (sd / name).exists()
         assert sha(dest / folder / name) == hashes[name]
-        assert (dest / folder / f"{Path(name).stem}_fotograma.jpg").exists()
+        assert (dest / folder / f"{Path(name).stem}_fotograma.jpg").exists() == (name in WITH_FRAME)
     assert {p.name for p in sd.iterdir()} == STAYS_IN_PLACE
     assert not journal_path(dest).exists() and not list(dest.rglob("*.part"))
     assert summary.relocated == len(RELOCATED)
@@ -176,7 +185,7 @@ def test_crash_at_each_step_then_resume(sd, tmp_path, action, same, step):
     dest = tmp_path / "out"
     hashes = {p.name: sha(p) for p in sd.iterdir()}
     log = Log()
-    with pytest.raises(SimulatedCrash):  # el segundo archivo que se reubica (genero_c) "se corta"
+    with pytest.raises(SimulatedCrash):  # el segundo archivo que se guarda (especie_a, tras danado_j) "se corta"
         run_job(sd, dest, action, log=log, volume=same, fault=crash_at(step, nth=2))
     assert journal_path(dest).exists()
 
@@ -191,10 +200,10 @@ def test_crash_at_each_step_then_resume(sd, tmp_path, action, same, step):
         ]
         assert len(copies) == 1, f"{name}: {copies}"  # ni perdido ni duplicado
         assert sha(copies[0]) == hashes[name]
-        assert (dest / folder / f"{copies[0].stem}_fotograma.jpg").exists()
+        assert (dest / folder / f"{copies[0].stem}_fotograma.jpg").exists() == (name in WITH_FRAME)
         assert (sd / name).exists() == (action == "copy")
     frames = list(dest.rglob("*_fotograma.jpg"))
-    assert len(frames) == len(RELOCATED)  # ningún fotograma huérfano
+    assert len(frames) == len(WITH_FRAME)  # ningún fotograma huérfano
     for name in STAYS_IN_PLACE:
         assert (sd / name).exists() and sha(sd / name) == hashes[name]
     done = Counter(x.file_name for x in log.lines if x.status.value == "done")
@@ -255,10 +264,10 @@ def test_disk_full_stops_job(sd, tmp_path):
     summary, events, log = run_job(sd, dest, "copy", disk_usage=lambda p: DiskUsage(1, 1, 10 * 1024 * 1024))
     errors = [e for e in events if isinstance(e, JobError)]
     assert [e.code for e in errors] == ["DISK_SPACE_LOW"]
-    assert summary.stopped and summary.errors == 1  # danado_j.mp4, que va antes; el del disco lleno no cuenta
+    assert summary.stopped and summary.errors == 0  # el del disco lleno no cuenta como error
     stopped = [e for e in events if isinstance(e, FileDone) and e.status == "cancelled"]
-    assert [e.file_name for e in stopped] == ["especie_a.mp4"]  # el primero que se reubica
-    assert "especie_a.mp4" not in {x.file_name for x in log.lines}
+    assert [e.file_name for e in stopped] == [SAVE_ORDER[0]]  # el primero que se guarda: danado_j a con_error
+    assert not log.lines
     assert not [p for p in files_in(dest) if not p.startswith("_wwm/")]
 
 

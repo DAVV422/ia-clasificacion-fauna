@@ -96,6 +96,7 @@ def test_folder_job_events_in_order(folder, tmp_path):
         "panthera_onca_jaguar/a_jaguar_fotograma.jpg",
         "panthera_onca_jaguar/b_foto.JPG",
         "panthera_onca_jaguar/b_foto_fotograma.jpg",
+        "vacio-desconocido/c_vacio.mp4",  # el vacío también se copia, sin fotograma
     ]
     assert (folder / "a_jaguar.mp4").exists()  # copiar no borra el original
     assert list(paths.tmp_dir().iterdir()) == []
@@ -103,8 +104,9 @@ def test_folder_job_events_in_order(folder, tmp_path):
 
 def test_move_action(folder, tmp_path):
     run_job(folder, apply_action=make_species_action(tmp_path / "salida", "move"))
-    assert not (folder / "a_jaguar.mp4").exists() and (folder / "c_vacio.mp4").exists()
+    assert not (folder / "a_jaguar.mp4").exists() and not (folder / "c_vacio.mp4").exists()
     assert (tmp_path / "salida" / "panthera_onca_jaguar" / "a_jaguar.mp4").exists()
+    assert (tmp_path / "salida" / "vacio-desconocido" / "c_vacio.mp4").exists()
 
 
 def test_progress_is_throttled(folder):
@@ -218,8 +220,8 @@ def test_stop_cancels_a_long_video(tmp_path):
 # ---------------------------------------------------------------------------
 # Regla de carpeta (la del prototipo, desde la taxonomía nueva)
 # ---------------------------------------------------------------------------
-def test_order_level_animal_is_not_relocated(folder, tmp_path):
-    """Un animal que solo llegó a orden no tiene carpeta: queda en el origen (F2-D8; HU-DS-02 lo completa)."""
+def test_order_level_animal_goes_to_order_folder(folder, tmp_path):
+    """Un animal que solo llegó a orden va a la carpeta de su orden (``<orden>_ord``), con su fotograma."""
     order = "837e12c2-f30c-4875-afeb-32d51938f139;aves;galliformes;;;;galliformes order"
     _, events = run_job(
         folder,
@@ -228,8 +230,9 @@ def test_order_level_animal_is_not_relocated(folder, tmp_path):
     )
     done = [e for e in events if isinstance(e, FileDone)]
     assert [d.status for d in done] == ["done", "done", "done"]
-    assert all(d.action.type.value == "left_in_place" for d in done)
-    assert (folder / "a_jaguar.mp4").exists() and not (tmp_path / "salida").exists()
+    assert [d.action.destination_folder for d in done] == ["galliformes_ord", "galliformes_ord", "vacio-desconocido"]
+    assert not (folder / "a_jaguar.mp4").exists()
+    assert (tmp_path / "salida" / "galliformes_ord" / "a_jaguar_fotograma.jpg").exists()
 
 
 def test_list_media_and_threads(folder):
@@ -257,9 +260,9 @@ def test_folder_job_has_no_tkinter():
 # HU-DS-02 · Qué queda en el origen, con F-SET-SINT
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("action", ["move", "copy"])
-def test_move_set_sint_leaves_expected_files_in_place(tmp_path, action):
+def test_move_set_sint_places_every_file(tmp_path, action):
     """CA-3 y CA-4: cada fila de E-06; las líneas validan y suman lo mismo que el resumen."""
-    from tests.desktop.fixtures import F_SET_SINT, RELOCATED, STAYS_IN_PLACE, SetModels, write_f_set_sint
+    from tests.desktop.fixtures import F_SET_SINT, RELOCATED, STAYS_IN_PLACE, WITH_FRAME, SetModels, write_f_set_sint
     from wwm_pipeline.package import PackageLine, count_lines
 
     src, dest = tmp_path / "SD", tmp_path / "clasificados"
@@ -273,8 +276,8 @@ def test_move_set_sint_leaves_expected_files_in_place(tmp_path, action):
     assert remaining == expected_in_source
     placed = {p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file()}
     expected = {f"{folder}/{name}" for name, folder in RELOCATED.items()}
-    expected |= {f"{folder}/{Path(name).stem}_fotograma.jpg" for name, folder in RELOCATED.items()}
-    assert placed == expected  # cada archivo con su fotograma; ninguno de persona ni vehículo (F2-D2, F2-D9)
+    expected |= {f"{folder}/{Path(name).stem}_fotograma.jpg" for name, folder in WITH_FRAME.items()}
+    assert placed == expected  # fauna, persona y vehículo con fotograma; vacío y error sin
 
     for name, e in done.items():
         assert isinstance(e.line, PackageLine), name
@@ -283,14 +286,15 @@ def test_move_set_sint_leaves_expected_files_in_place(tmp_path, action):
         assert (e.line.desktop_action.type.value != "left_in_place") is relocated, name
         assert e.line.desktop_action.destination_folder == RELOCATED.get(name)
     assert done["danado_j.mp4"].status == "error" and done["danado_j.mp4"].line.error_code == "IA_DECODE_FAILED"
+    assert done["danado_j.mp4"].action.destination_folder == "con_error"
     assert done["orden_e.mp4"].line.taxonomy.rank.value == "order"
     assert done["persona_h.mp4"].line.category.value == "person" and done["persona_h.mp4"].line.evidence is None
     assert done["vehiculo_i.jpg"].line.category.value == "vehicle" and done["vehiculo_i.jpg"].line.evidence is None
 
     counts = count_lines([e.line for e in done.values()])
     assert (counts.animal, counts.blank, counts.person, counts.vehicle, counts.error) == (5, 2, 1, 1, 1)
-    assert counts.evidence_files == 5  # solo fauna (F2-D2, F2-D9)
-    assert (summary.relocated, summary.left_in_place, summary.errors) == (4, 6, 1)
+    assert counts.evidence_files == 5  # en el paquete, solo fauna (F2-D2, F2-D9)
+    assert (summary.relocated, summary.left_in_place, summary.errors) == (10, 0, 1)
 
 
 def test_destination_inside_source_is_rejected(folder, tmp_path):
@@ -326,3 +330,93 @@ def test_no_generic_folder():
     for base in ("desktop", "wwm_pipeline"):
         for py in (ROOT / base).rglob("*.py"):
             assert "animal_desconocido" not in py.read_text(encoding="utf-8"), py
+
+
+# ---------------------------------------------------------------------------
+# Errores: los de análisis se apartan en con_error; los demás quedan en el origen
+# ---------------------------------------------------------------------------
+def _fails_on(name, exc):
+    from wwm_pipeline.pipeline import classify_file
+
+    def classify(path, *args, **kwargs):
+        if path.name == name:
+            raise exc
+        return classify_file(path, *args, **kwargs)
+
+    return classify
+
+
+@pytest.mark.parametrize("action", ["copy", "move"])
+@pytest.mark.parametrize(
+    "exc,code",
+    [
+        (PipelineError("IA_DECODE_FAILED", "No se pudo leer."), "IA_DECODE_FAILED"),
+        (RuntimeError("algo raro"), "IA_INTERNAL"),
+        (MemoryError(), "OUT_OF_MEMORY"),
+    ],
+)
+def test_analysis_errors_go_to_con_error(folder, tmp_path, action, exc, code):
+    dest = tmp_path / "salida"
+    summary, events = run_job(
+        folder, classify=_fails_on("b_foto.JPG", exc), apply_action=make_species_action(dest, action), dest=dest
+    )
+    done = {e.file_name: e for e in events if isinstance(e, FileDone)}
+    error = done["b_foto.JPG"]
+    assert error.status == "error" and error.error_code == code
+    assert error.line.status.value == "error" and error.line.desktop_action.type.value == action
+    assert error.action.destination_folder == "con_error"
+    assert (dest / "con_error" / "b_foto.JPG").exists() and not list(dest.rglob("b_foto_fotograma*"))
+    assert (folder / "b_foto.JPG").exists() == (action == "copy")
+    assert summary.errors == 1 and summary.relocated == 3 and summary.left_in_place == 0
+
+
+def test_locked_file_stays_in_source(folder, tmp_path):
+    dest = tmp_path / "salida"
+    summary, events = run_job(
+        folder,
+        classify=_fails_on("b_foto.JPG", PermissionError(13, "bloqueado")),
+        apply_action=make_species_action(dest, "move"),
+        dest=dest,
+    )
+    error = {e.file_name: e for e in events if isinstance(e, FileDone)}["b_foto.JPG"]
+    assert error.error_code == "FILE_LOCKED" and error.line.desktop_action.type.value == "left_in_place"
+    assert (folder / "b_foto.JPG").exists() and not (dest / "con_error").exists()
+    assert summary.left_in_place == 1
+
+
+def test_error_stays_in_source_if_con_error_fails(folder, tmp_path, monkeypatch):
+    """Si apartarlo en con_error también falla, queda en el origen con su código original."""
+    import desktop.job.actions as actions
+
+    real = actions.save_file
+
+    def save_file(**kwargs):
+        if kwargs["target"].parent.name == "con_error":
+            raise actions.TransferError("DESKTOP_ACTION_FAILED", "sin permiso")
+        return real(**kwargs)
+
+    monkeypatch.setattr(actions, "save_file", save_file)
+    dest = tmp_path / "salida"
+    _, events = run_job(
+        folder,
+        classify=_fails_on("b_foto.JPG", PipelineError("IA_DECODE_FAILED", "x")),
+        apply_action=make_species_action(dest, "move"),
+        dest=dest,
+    )
+    error = {e.file_name: e for e in events if isinstance(e, FileDone)}["b_foto.JPG"]
+    assert error.error_code == "IA_DECODE_FAILED" and error.line.desktop_action.type.value == "left_in_place"
+    assert (folder / "b_foto.JPG").exists()
+
+
+def test_model_load_failed_stops_the_job(folder, tmp_path):
+    """Una falla de la app, no del archivo: se detiene, en lugar de mandar la carpeta entera a con_error."""
+    dest = tmp_path / "salida"
+    summary, events = run_job(
+        folder,
+        classify=_fails_on("a_jaguar.mp4", PipelineError("MODEL_LOAD_FAILED", "no está el modelo")),
+        apply_action=make_species_action(dest, "move"),
+        dest=dest,
+    )
+    assert [e.code for e in events if isinstance(e, JobError)] == ["MODEL_LOAD_FAILED"]
+    assert summary.stopped and summary.processed == 0 and summary.errors == 0
+    assert (folder / "a_jaguar.mp4").exists() and not (dest / "con_error").exists()

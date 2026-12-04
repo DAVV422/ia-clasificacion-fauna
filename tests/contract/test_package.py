@@ -106,6 +106,24 @@ def test_line_rules():
         PackageLine.model_validate(bad)
 
 
+def test_every_category_and_analysis_errors_can_be_relocated():
+    """Vacío, persona, vehículo y los errores de análisis también se copian o mueven a su carpeta."""
+    with zipfile.ZipFile(PKG / "sample_valid.wwm.zip") as zf:
+        raw = [json.loads(t) for t in zf.read("classifications.jsonl").decode().splitlines()]
+    folders = {"blank": "vacio-desconocido", "person": "personas", "vehicle": "vehiculos"}
+    not_animal = [r for r in raw if r["status"] == "done" and r["category"] != "animal"]
+    assert not_animal
+    for line in not_animal:
+        moved = dict(line, desktop_action={"type": "move", "destination_folder": folders[line["category"]]})
+        assert PackageLine.model_validate(moved).desktop_action.destination_folder == folders[line["category"]]
+        bad = dict(moved, evidence=raw[0]["evidence"] | {"file": f"evidence/{line['file_sha256']}.jpg"})
+        with pytest.raises(ValueError, match="evidence"):  # el fotograma de persona nunca va en el paquete
+            PackageLine.model_validate(bad)
+    error = dict(raw[-1], desktop_action={"type": "copy", "destination_folder": "con_error"})
+    assert PackageLine.model_validate(error).desktop_action.type.value == "copy"
+    assert PackageLine.model_validate(raw[-1]).desktop_action.type.value == "left_in_place"
+
+
 def test_camera_rules():
     with zipfile.ZipFile(PKG / "sample_valid.wwm.zip") as zf:
         manifest = json.loads(zf.read("manifest.json"))

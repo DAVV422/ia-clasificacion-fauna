@@ -1,11 +1,12 @@
-"""HU-DS-02 · Qué queda en el origen y la línea del registro (sin escribirla: eso es HU-DS-14)."""
+"""HU-DS-02 · A qué carpeta va cada archivo y la línea del registro (sin escribirla: eso es HU-DS-14)."""
 
 from types import SimpleNamespace
 
 import pytest
 
-from desktop.job.placement import is_same_or_inside, should_relocate
+from desktop.job.placement import is_same_or_inside, target_folder
 from desktop.job.record import LEFT_IN_PLACE, build_line, error_line
+from tests.desktop.test_file_ops import tax
 from tests.fakes import FakeModels
 from tools._fixture_taxa import JAGUAR
 from wwm_pipeline.config import PipelineConfig
@@ -15,24 +16,40 @@ from wwm_pipeline.package import DesktopAction, PackageLine
 cv2 = pytest.importorskip("cv2")
 
 
-def fake_result(category: str, rank=None):
-    taxonomy = SimpleNamespace(rank=rank) if rank is not None else None
+def fake_result(category: str, taxonomy=None):
     return SimpleNamespace(decision=SimpleNamespace(category=category), taxonomy=taxonomy)
 
 
 # ---------------------------------------------------------------------------
-# CA-1 · Matriz de decisión
+# CA-1 · Matriz de decisión: todo archivo clasificado tiene carpeta
 # ---------------------------------------------------------------------------
-@pytest.mark.parametrize("category", ["animal", "person", "vehicle", "blank"])
-@pytest.mark.parametrize("rank", [Rank.SPECIES, Rank.GENUS, Rank.FAMILY, Rank.ORDER, Rank.CLASS])
-def test_should_relocate_matrix(category, rank):
-    expected = category == "animal" and rank in (Rank.SPECIES, Rank.GENUS, Rank.FAMILY)
-    assert should_relocate(fake_result(category, rank if category == "animal" else None)) is expected
+@pytest.mark.parametrize(
+    "rank,expected",
+    [
+        (Rank.SPECIES, "panthera_onca_jaguar"),
+        (Rank.GENUS, "panthera_sp"),
+        (Rank.FAMILY, "felidae_fam"),
+        (Rank.ORDER, "carnivora_ord"),
+        (Rank.CLASS, "mammalia_clase"),
+    ],
+)
+def test_animal_goes_to_its_taxon_folder(rank, expected):
+    keep = {Rank.SPECIES: {}, Rank.GENUS: {"species": None}, Rank.FAMILY: {"species": None, "genus": None}}
+    keep[Rank.ORDER] = {**keep[Rank.FAMILY], "family": None}
+    keep[Rank.CLASS] = {**keep[Rank.ORDER], "order": None}
+    assert target_folder(fake_result("animal", tax(rank=rank, **keep[rank]))) == expected
 
 
-def test_should_relocate_edge_cases():
-    assert should_relocate(None) is False
-    assert should_relocate(fake_result("animal", None)) is False  # animal sin taxonomía
+@pytest.mark.parametrize(
+    "category,expected", [("blank", "vacio-desconocido"), ("person", "personas"), ("vehicle", "vehiculos")]
+)
+def test_other_categories_have_their_folder(category, expected):
+    assert target_folder(fake_result(category)) == expected
+
+
+def test_target_folder_edge_cases():
+    assert target_folder(None) is None
+    assert target_folder(fake_result("animal", None)) == "vacio-desconocido"  # animal sin taxonomía (no debería pasar)
 
 
 # ---------------------------------------------------------------------------
@@ -99,6 +116,10 @@ def test_error_line_left_in_place():
     assert line.category is None and line.taxonomy is None and line.evidence is None
     assert line.desktop_action.type.value == "left_in_place"
     assert error_line("foto.JPG", "b" * 64, 1, "IA_INTERNAL").media_type.value == "image"
+    moved = error_line(
+        "roto.mp4", "a" * 64, 123, "IA_DECODE_FAILED", DesktopAction(type="move", destination_folder="con_error")
+    )
+    assert moved.desktop_action.destination_folder == "con_error" and moved.status.value == "error"
 
 
 # ---------------------------------------------------------------------------

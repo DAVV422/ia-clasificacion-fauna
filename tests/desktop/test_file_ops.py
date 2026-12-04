@@ -72,11 +72,12 @@ def test_long_names_are_cut():
     assert name.startswith("panthera_onca_nombre")
 
 
-@pytest.mark.parametrize("rank", [Rank.ORDER, Rank.CLASS])
-def test_order_and_class_have_no_folder(rank):
-    """CA-1: orden y clase quedan en el origen (HU-DS-02, F2-D8)."""
-    with pytest.raises(ValueError):
-        safe_folder_name(tax(species=None, genus=None, family=None, rank=rank, common="galliformes order"))
+def test_order_and_class_have_their_folder():
+    """Orden → ``<orden>_ord``; clase → ``<clase>_clase``. Sin el nombre común (como género y familia)."""
+    order = tax(species=None, genus=None, family=None, order="Galliformes", rank=Rank.ORDER, common="galliformes order")
+    assert safe_folder_name(order) == "galliformes_ord"
+    klass = tax(species=None, genus=None, family=None, order=None, rank=Rank.CLASS, common="mammal")
+    assert safe_folder_name(klass) == "mammalia_clase"
 
 
 def test_folder_names_are_creatable(tmp_path):

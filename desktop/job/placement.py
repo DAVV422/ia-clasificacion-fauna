@@ -1,22 +1,34 @@
-"""Qué archivos se reubican y cuáles quedan en el origen (HU-DS-02, E-06, TDR §3.4)."""
+"""A qué carpeta del destino va cada archivo (HU-DS-02, E-06, TDR §3.4).
+
+Todo archivo clasificado va a una carpeta: la de su taxón si es fauna (de especie a clase), o la de su categoría
+(``vacio-desconocido``, ``personas``, ``vehiculos``). Los errores de análisis van a ``con_error`` desde
+``FolderJob``; solo quedan en el origen los archivos que no se pudieron leer ni copiar.
+"""
 
 import os
 from pathlib import Path
+from typing import Optional
 
-from wwm_pipeline.enums import Rank
-
-from .file_ops import RELOCATABLE_RANKS
+from .file_ops import BLANK_FOLDER, CATEGORY_FOLDERS, safe_folder_name
 
 
-def should_relocate(result) -> bool:
-    """``True`` solo para un animal que llegó a especie, género o familia.
+def target_folder(result) -> Optional[str]:
+    """La carpeta de un resultado clasificado; ``None`` solo si no hay resultado.
 
-    Quedan en el origen: vacío, persona, vehículo, animal hasta orden o clase (F2-D8) y los errores.
+    - animal → la carpeta de su taxón (``safe_folder_name``: especie, género, familia, orden o clase);
+    - persona → ``personas``; vehículo → ``vehiculos``;
+    - vacío → ``vacio-desconocido``: incluye el animal que MegaDetector vio y el clasificador no supo nombrar
+      (la IA lo informa como ``blank``).
     """
-    if result is None or result.decision.category != "animal":
-        return False
-    taxonomy = result.taxonomy
-    return taxonomy is not None and Rank(taxonomy.rank) in RELOCATABLE_RANKS
+    if result is None:
+        return None
+    category = result.decision.category
+    category = getattr(category, "value", category)
+    if category == "animal":
+        if result.taxonomy is None:  # no debería pasar: el pipeline siempre trae taxonomía con animal
+            return BLANK_FOLDER
+        return safe_folder_name(result.taxonomy)
+    return CATEGORY_FOLDERS.get(category, BLANK_FOLDER)
 
 
 def is_same_or_inside(dest, source) -> bool:

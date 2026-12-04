@@ -1,6 +1,7 @@
 """Operaciones de archivos del escritorio.
 
-- HU-DS-03: ``safe_folder_name`` (nombre de la carpeta por especie, válido en Windows).
+- HU-DS-03: ``safe_folder_name`` (nombre de la carpeta por taxón, válido en Windows) y las carpetas fijas de
+  vacío/desconocido, personas, vehículos y errores.
 - HU-DS-10: ``unique_pair``, ``evidence_name`` y ``write_atomic`` (el fotograma junto al archivo).
 - HU-DS-30: la copia y el movimiento verificados están en ``transfer.py`` (con el diario y ``reconcile``).
 """
@@ -18,7 +19,13 @@ MAX_FOLDER_CHARS = 80
 WINDOWS_RESERVED = frozenset(
     {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
 )
-RELOCATABLE_RANKS = frozenset({Rank.SPECIES, Rank.GENUS, Rank.FAMILY})
+# Carpetas fijas para lo que no es fauna identificada. Ninguna puede chocar con una de taxón: esas siempre llevan
+# "_" y un sufijo (``_sp``, ``_fam``, ``_ord``, ``_clase``) o el par género_especie.
+BLANK_FOLDER = "vacio-desconocido"  # vacío, y también el animal que el clasificador no supo nombrar
+PERSON_FOLDER = "personas"
+VEHICLE_FOLDER = "vehiculos"
+ERROR_FOLDER = "con_error"
+CATEGORY_FOLDERS = {"blank": BLANK_FOLDER, "person": PERSON_FOLDER, "vehicle": VEHICLE_FOLDER}
 _NOT_ALLOWED = re.compile(r"[^a-z0-9_]+")
 _REPEATED = re.compile(r"_+")
 
@@ -47,7 +54,8 @@ def safe_folder_name(taxonomy) -> str:
       en el idioma configurado: F2-D7);
     - ``genus`` → ``panthera_sp``;
     - ``family`` → ``felidae_fam``;
-    - ``order`` / ``class`` → ``ValueError``: esos archivos quedan en el origen (HU-DS-02, F2-D8).
+    - ``order`` → ``carnivora_ord``;
+    - ``class`` → ``aves_clase``.
     """
     rank = Rank(taxonomy.rank)
     if rank is Rank.SPECIES:
@@ -56,8 +64,10 @@ def safe_folder_name(taxonomy) -> str:
         parts = [taxonomy.genus, "sp"]
     elif rank is Rank.FAMILY:
         parts = [taxonomy.family, "fam"]
+    elif rank is Rank.ORDER:
+        parts = [taxonomy.order, "ord"]
     else:
-        raise ValueError(f"un resultado con rank={rank.value} no tiene carpeta: queda en el origen")
+        parts = [taxonomy.class_, "clase"]
     name = _windows_safe("_".join(p for p in (clean_part(x) for x in parts) if p))
     if not name:
         raise ValueError(f"no se pudo armar un nombre de carpeta para {taxonomy.scientific_name!r}")

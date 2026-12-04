@@ -12,7 +12,8 @@ al final un bloque ``local`` (F3-D3) que ``PackageLine`` ignora y la exportació
 
 **Ya procesado** (F3-D4): misma (nombre, tamaño, ``mtime_ns``) que una línea ``done`` → se salta sin leer el
 archivo. Si solo coincide el tamaño, se calcula el ``sha256`` (archivo renombrado). Las líneas ``error`` se
-reintentan. Si un archivo tiene varias líneas, cuenta la última.
+reintentan (con "copiar", su copia en ``con_error`` no se duplica: ``error_copy``). Si un archivo tiene varias
+líneas, cuenta la última.
 """
 
 import json
@@ -221,6 +222,15 @@ class JobLog:
     def has_line(self, line: PackageLine) -> bool:
         """Para ``reconcile()`` (C6): la línea de la operación a medias ya está escrita."""
         return _line_key(line) in self._keys
+
+    def error_copy(self, file_name: str, sha256: str) -> Optional[str]:
+        """``RelocateAction.previous_error_copy``: si la última línea de este archivo es un error que se **copió** a
+        ``con_error``, la ruta relativa de esa copia. Así "Continuar" no la duplica y, si esta vez se analiza bien,
+        se borra."""
+        entry = self._last.get((file_name.lower(), sha256))
+        if entry is None or entry.line.status.value != "error" or entry.line.desktop_action.type.value != "copy":
+            return None
+        return entry.local.get("destination_file")
 
     def is_processed(self, path: Path) -> bool:
         """``skip`` de ``FolderJob`` (CA-3, CA-4). Usa el índice vivo: incluye lo que ``reconcile()`` acaba de anotar."""

@@ -122,7 +122,7 @@ def test_main_window_tab_order_and_lock(window, tmp_path, monkeypatch):
     assert str(app.source_entry.cget("state")) == "normal"
     assert app.summary_window is not None and app.summary_window.winfo_exists()
     assert app.last_summary.analyzed == 10 and app.last_summary.by_species == 2
-    assert app.tracker.counters_text == "Clasificados 4 · Sin especie 5 · Errores 1"  # el .cr2 no se lista
+    assert app.tracker.counters_text == "Clasificados 5 · Sin especie 4 · Errores 1"  # el .cr2 no se lista
     assert user_settings.get("last_destination") == str(dest)
 
 

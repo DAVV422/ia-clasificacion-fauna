@@ -13,7 +13,7 @@ from desktop.job.events import FileDone, JobDone, JobSummary, Progress
 from desktop.job.job_log import JobLog
 from desktop.job.transfer import journal_path
 from desktop.ui import texts
-from tests.desktop.fixtures import RELOCATED, SetModels, write_f_set_sint
+from tests.desktop.fixtures import RELOCATED, WITH_FRAME, SetModels, write_f_set_sint
 from tests.desktop.test_job_log import raw_lines, run
 from wwm_pipeline.pipeline import classify_file
 
@@ -65,11 +65,14 @@ def test_stop_during_classify_writes_nothing(sd, tmp_path):
 def test_stop_during_save_finishes_file(sd, tmp_path, action):
     dest = tmp_path / "out"
     stop = threading.Event()
+    copies = []
 
     def fault(step):
         if step == "C3":
-            stop.set()  # Detener llega en medio de la copia de especie_a
-            time.sleep(0.05)
+            copies.append(step)
+            if len(copies) == 2:  # el primero es danado_j (a con_error); Detener llega en medio de especie_a
+                stop.set()
+                time.sleep(0.05)
 
     summary, events = run(sd, dest, action=action, stop=stop, fault=fault)
     done = file_events(events)
@@ -132,7 +135,7 @@ def test_stop_then_continue_processes_rest(sd, tmp_path):
     assert set(done.values()) == {1}
     for name, folder in RELOCATED.items():
         assert (dest / folder / name).exists() and not (sd / name).exists()
-    assert len(list(dest.rglob("*_fotograma.jpg"))) == len(RELOCATED)
+    assert len(list(dest.rglob("*_fotograma.jpg"))) == len(WITH_FRAME)
 
 
 # ---------------------------------------------------------------------------

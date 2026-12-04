@@ -19,7 +19,8 @@ def media_type_for(file_name: str) -> str:
 
 
 def evidence_ref(result) -> Optional[dict]:
-    """La referencia al fotograma dentro del paquete; solo para fauna (F2-D2, F2-D9)."""
+    """La referencia al fotograma dentro del paquete; solo para fauna (F2-D2, F2-D9). El de persona y vehículo
+    se guarda en la carpeta local, pero no va en la línea ni en el paquete."""
     ev = result.evidence
     if result.decision.category != Category.ANIMAL.value or ev is None:
         return None
@@ -60,8 +61,10 @@ def build_line(result, action: DesktopAction = LEFT_IN_PLACE) -> PackageLine:
     )
 
 
-def error_line(file_name: str, sha256: str, size_bytes: int, error_code: str) -> PackageLine:
-    """La línea de un archivo con error: queda en el origen, sin categoría ni fotograma."""
+def error_line(
+    file_name: str, sha256: str, size_bytes: int, error_code: str, action: DesktopAction = LEFT_IN_PLACE
+) -> PackageLine:
+    """La línea de un archivo con error, sin categoría ni fotograma: en el origen o en ``con_error``."""
     return PackageLine.model_validate(
         {
             "file_name": file_name,
@@ -72,6 +75,6 @@ def error_line(file_name: str, sha256: str, size_bytes: int, error_code: str) ->
             "captured_at_source": "none",
             "status": "error",
             "error_code": error_code,
-            "desktop_action": LEFT_IN_PLACE.model_dump(),
+            "desktop_action": action.model_dump(),
         }
     )
