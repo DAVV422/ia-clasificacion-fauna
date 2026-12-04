@@ -21,7 +21,8 @@ ABOUT_TEXT = (
     "revisa los fotogramas antes de usar los datos."
 )
 
-SUPPORT_LOGOS = ("wwf.png", "fundesoc.png")  # en public/, con fondo transparente para el tema oscuro
+# (nombre, logo en public/): el logo va en un cuadro blanco para que no se pierda en el tema oscuro
+SUPPORT_LOGOS = (("WWF", "wwf-cuadro.png"), ("FUNDESOC", "fundesoc-cuadro.png"))
 
 
 def logo_image(name: str, height: int):
@@ -97,9 +98,13 @@ def show_about(parent) -> tk.Toplevel:
 
     logos = tk.Frame(win, bg=t.BG_DARK)
     logos.pack(anchor="w", pady=(0, 10))
-    win.logos = [img for img in (logo_image(name, 56) for name in SUPPORT_LOGOS) if img]  # type: ignore[attr-defined]
-    for img in win.logos:  # type: ignore[attr-defined]
-        tk.Label(logos, image=img, bg=t.BG_DARK).pack(side="left", padx=(0, 16))
+    win.logos = []  # type: ignore[attr-defined]
+    for name, file in SUPPORT_LOGOS:
+        tk.Label(logos, text=name, bg=t.BG_DARK, fg=t.TEXT_MAIN, font=t.FONT_BOLD).pack(side="left", padx=(0, 6))
+        img = logo_image(file, 56)
+        if img:
+            win.logos.append(img)  # type: ignore[attr-defined]
+            tk.Label(logos, image=img, bg=t.BG_DARK).pack(side="left", padx=(0, 20))
 
     tk.Label(
         win,

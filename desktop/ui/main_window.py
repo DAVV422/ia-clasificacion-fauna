@@ -282,23 +282,33 @@ class MainWindow(tk.Tk):
         self.header = header
         footer = tk.Frame(self, bg=t.BG_DARK, padx=18, pady=3)
         footer.pack(fill="x", side="bottom")
-        # Créditos de apoyo: los logos de WWF y FUNDESOC; si faltan, el texto solo
-        self.support_logos = [
-            img for img in (help_dialogs.logo_image(n, 26) for n in help_dialogs.SUPPORT_LOGOS) if img
-        ]
-        support_text = texts.SUPPORT_LABEL if self.support_logos else texts.SUPPORT_TEXT
-        tk.Label(footer, text=support_text, bg=t.BG_DARK, fg=t.TEXT_DIM, font=("Segoe UI", 8, "italic")).pack(
+        # Créditos de apoyo: "Con el apoyo de  WWF [logo]  FUNDESOC [logo]"; sin el logo queda el nombre
+        small = ("Segoe UI", 8, "italic")
+        tk.Label(footer, text=texts.SUPPORT_LABEL, bg=t.BG_DARK, fg=t.TEXT_DIM, font=small).pack(
             side="left", padx=(0, 8)
         )
-        for img in self.support_logos:
-            tk.Label(footer, image=img, bg=t.BG_DARK).pack(side="left", padx=(0, 10))
-        tk.Label(
-            footer,
-            text="Desarrollado por CETERIS404 para WWF Bolivia · InnovaHack 2026",
-            bg=t.BG_DARK,
-            fg=t.TEXT_DIM,
-            font=("Segoe UI", 8, "italic"),
-        ).pack(side="right")
+        self.support_logos = []
+        for name, file in help_dialogs.SUPPORT_LOGOS:
+            tk.Label(footer, text=name, bg=t.BG_DARK, fg=t.TEXT_MAIN, font=t.FONT_TINY).pack(side="left", padx=(0, 4))
+            img = help_dialogs.logo_image(file, 26)
+            if img:
+                self.support_logos.append(img)
+                tk.Label(footer, image=img, bg=t.BG_DARK).pack(side="left", padx=(0, 12))
+        # "Desarrollado por CETERIS404 para WWF Bolivia · InnovaHack 2026", con los nombres resaltados como WWF y
+        # FUNDESOC. Se empaqueta de derecha a izquierda.
+        for text, strong in (
+            ("InnovaHack 2026", True),
+            ("para WWF Bolivia ·", False),
+            ("CETERIS404", True),
+            ("Desarrollado por", False),
+        ):
+            tk.Label(
+                footer,
+                text=text,
+                bg=t.BG_DARK,
+                fg=t.TEXT_MAIN if strong else t.TEXT_DIM,
+                font=t.FONT_TINY if strong else small,
+            ).pack(side="right", padx=(4, 0))
         self.footer = footer
         # Los bloques 1–4 van en un área con scroll; Iniciar, el progreso y el registro quedan siempre a la vista
         self.scroll = ScrollArea(self)

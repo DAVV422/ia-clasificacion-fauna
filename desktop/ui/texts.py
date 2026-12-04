@@ -225,7 +225,6 @@ SPANISH_COUNT = 135
 
 # Créditos y contacto (pie de la ventana, Acerca de y menú Ayuda)
 SUPPORT_LABEL = "Con el apoyo de"
-SUPPORT_TEXT = "Con el apoyo de WWF y FUNDESOC"
 CREDITS = "Desarrollado por CETERIS404 con el apoyo de WWF Bolivia y FUNDESOC (InnovaHack 2026)."
 CONTACT_EMAIL = "diegoalberto42216@gmail.com"
 LINKEDIN_URL = "https://www.linkedin.com/in/davv42216/"

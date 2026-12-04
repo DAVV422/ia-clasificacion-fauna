@@ -35,8 +35,8 @@ def _texts(widget):
 def test_logos_in_public():
     from desktop.ui import help_dialogs
 
-    for name in help_dialogs.SUPPORT_LOGOS:
-        assert (paths.resource_dir() / "public" / name).is_file(), name
+    for _, file in help_dialogs.SUPPORT_LOGOS:
+        assert (paths.resource_dir() / "public" / file).is_file(), file
 
 
 def test_mailto_has_subject_with_version():
@@ -60,7 +60,7 @@ def test_about_shows_credits_logos_and_links(root):
 def test_about_without_logos(root, monkeypatch):
     from desktop.ui import help_dialogs
 
-    monkeypatch.setattr(help_dialogs, "SUPPORT_LOGOS", ("no-existe.png",))
+    monkeypatch.setattr(help_dialogs, "SUPPORT_LOGOS", (("WWF", "no-existe.png"),))
     win = help_dialogs.show_about(root)
     assert win.logos == [] and "FUNDESOC" in " ".join(_texts(win))
     win.destroy()
@@ -94,7 +94,7 @@ def test_footer_support(monkeypatch, tmp_path, missing):
     monkeypatch.setenv("WWM_DATA_DIR", str(tmp_path / "wwm"))
     paths.ensure_dirs()
     if missing:
-        monkeypatch.setattr(help_dialogs, "SUPPORT_LOGOS", ("no-existe.png",))
+        monkeypatch.setattr(help_dialogs, "SUPPORT_LOGOS", (("WWF", "no-existe.png"),))
     import desktop.ui.main_window as mw
 
     for attempt in range(3):
@@ -109,7 +109,7 @@ def test_footer_support(monkeypatch, tmp_path, missing):
         app.withdraw()
         shown = _texts(app.footer)
         assert len(app.support_logos) == (0 if missing else 2)
-        assert (texts.SUPPORT_TEXT if missing else texts.SUPPORT_LABEL) in shown
+        assert texts.SUPPORT_LABEL in shown and "WWF" in shown
         assert any("CETERIS404" in s for s in shown)
     finally:
         with contextlib.suppress(tk.TclError):
