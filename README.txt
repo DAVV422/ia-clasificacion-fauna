@@ -55,8 +55,15 @@ siguientes carpetas junto al archivo .exe:
 4. Presiona "▶ Iniciar Análisis".
 
 El programa procesará cada archivo y creará subcarpetas automáticas en
-tu carpeta de salida con el nombre de cada especie detectada (por ejemplo, 
+tu carpeta de salida con el nombre de cada especie detectada (por ejemplo,
 "jaguar", "puma", etc.), ordenando tus archivos de forma inteligente.
+
+Lo que no es una especie también se ordena en su propia carpeta:
+   - "vacio-desconocido": sin animal, o un animal que no se pudo identificar.
+   - "personas" y "vehiculos": con su fotograma al lado.
+   - "con_error": archivos que no se pudieron analizar (por ejemplo, dañados).
+Solo quedan en la carpeta de entrada los archivos que estén abiertos en
+otro programa o que no se hayan podido copiar.
 
 --------------------------------------------------------------------
 4. ACERCA DE NOSOTROS

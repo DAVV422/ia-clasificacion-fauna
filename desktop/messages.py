@@ -11,17 +11,14 @@ MESSAGES = {
     "DISK_SPACE_LOW": "Espacio insuficiente en el disco de destino. Se detuvo el análisis.",
     "DESTINATION_NOT_WRITABLE": "No se puede escribir en la carpeta de destino. Elige otra.",
     "SAME_OR_NESTED_FOLDER": "Elige una carpeta de destino distinta y fuera de la carpeta de origen.",
-    "IA_DECODE_FAILED": "No se pudo leer el archivo (puede estar dañado). Queda en la carpeta de origen.",
+    "IA_DECODE_FAILED": "No se pudo leer el archivo (puede estar dañado).",
     "IA_INVALID_FORMAT": "Formato no compatible. Queda en la carpeta de origen.",
     "FILE_LOCKED": "El archivo está en uso por otro programa. Queda en la carpeta de origen.",
     "FILE_MOVE_VERIFY_FAILED": "No se pudo verificar la copia; el original no se movió.",
     "SOURCE_NOT_DELETED": "Se copió, pero no se pudo borrar el original (está en uso). Bórralo a mano si quieres.",
     "EVIDENCE_WRITE_FAILED": "No se pudo guardar el fotograma; el archivo queda en la carpeta de origen.",
     "DESKTOP_ACTION_FAILED": "No se pudo copiar o mover el archivo. Queda en la carpeta de origen.",
-    "IA_INTERNAL": (
-        "No se pudo analizar el archivo por un error inesperado (código de referencia {ref}). "
-        "Queda en la carpeta de origen."
-    ),
+    "IA_INTERNAL": ("No se pudo analizar el archivo por un error inesperado (código de referencia {ref})."),
     "OUT_OF_MEMORY": "El equipo se quedó sin memoria. Cierra otras aplicaciones y vuelve a intentar.",
     "EXPORT_INVALID": "No se pudo generar el paquete para la web.",
     "INTERNAL_ERROR": "Ocurrió un error inesperado (código de referencia {ref}).",

@@ -48,10 +48,32 @@ def test_left_in_place_lines():
     assert "Animal sin especie identificada · queda en el origen" in text(done(result(rank="order"), LEFT))
     assert "Persona · queda en el origen" in text(done(result("person"), LEFT))
     assert "Vehículo · queda en el origen" in text(done(result("vehicle"), LEFT))
-    assert "Sin animal · queda en el origen" in text(done(result("blank"), LEFT))
-    err = text(done(None, LEFT, status="error", code="IA_DECODE_FAILED"))
-    assert "No se pudo leer el archivo" in err and "Queda en la carpeta de origen" in err
+    assert "Vacío o desconocido · queda en el origen" in text(done(result("blank"), LEFT))
+    err = text(done(None, LEFT, status="error", code="IA_DECODE_FAILED"))  # apartarlo en con_error falló
+    assert "No se pudo leer el archivo" in err and "queda en el origen" in err
+    locked = text(done(None, LEFT, status="error", code="FILE_LOCKED"))
+    assert locked.count("origen") == 1  # el mensaje ya lo dice: no se repite
     assert "queda en el origen" in text(done(None, None, status="cancelled"))
+
+
+def test_every_category_goes_to_its_folder():
+    """Persona, vehículo, vacío, orden/clase y los errores de análisis también se copian o mueven."""
+
+    def to(folder, kind="copy"):
+        return DesktopAction(type=kind, destination_folder=folder)
+
+    assert text(done(result("person"), to("personas"))).strip() == "🧍  Persona · COPIADO a personas (+ fotograma)"
+    assert text(done(result("vehicle"), to("vehiculos", "move"))).strip() == (
+        "🚙  Vehículo · MOVIDO a vehiculos (+ fotograma)"
+    )
+    blank = result("blank")
+    blank.evidence = None
+    assert text(done(blank, to("vacio-desconocido"))).strip() == "⬜  Vacío o desconocido · COPIADO a vacio-desconocido"
+    order = text(done(result(rank="order", name="Galliformes", common=None), to("galliformes_ord")))
+    assert "Galliformes (solo orden)" in order and "COPIADO a galliformes_ord (+ fotograma)" in order
+    assert "(solo clase)" in text(done(result(rank="class", name="Aves", common=None), to("aves_clase")))
+    err = text(done(None, to("con_error", "move"), status="error", code="IA_DECODE_FAILED"))
+    assert err.strip() == "⚠  No se pudo leer el archivo (puede estar dañado). · MOVIDO a con_error"
 
 
 def test_summary():

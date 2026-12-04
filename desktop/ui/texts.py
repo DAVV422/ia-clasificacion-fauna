@@ -22,6 +22,14 @@ def _verb(action) -> str:
     return {"copy": "COPIADO", "move": "MOVIDO"}.get(kind or "", "")
 
 
+def _placed(event, photo: bool = False) -> str:
+    """``COPIADO a personas (+ fotograma)``, o ``queda en el origen`` si el archivo no tiene carpeta."""
+    dest = getattr(event.action, "destination_folder", None)
+    if not dest:
+        return "queda en el origen"
+    return f"{_verb(event.action)} a {dest}" + (" (+ fotograma)" if photo else "")
+
+
 def file_done_lines(event, total: int, ref: Optional[str] = None) -> List[Line]:
     """Las líneas del log de pantalla para un ``FileDone`` (tabla de E-06). ``ref``: el ``run_id`` (HU-DS-19)."""
     lines: List[Line] = [
@@ -34,33 +42,42 @@ def file_done_lines(event, total: int, ref: Optional[str] = None) -> List[Line]:
             lines.append(("   ⏹  Detenido a mitad del archivo · queda en el origen", "warn"))
         return lines
     if event.status == "error":
-        lines.append((f"   ⚠  {message_for(event.error_code or 'INTERNAL_ERROR', ref=ref)}", "error"))
+        message = message_for(event.error_code or "INTERNAL_ERROR", ref=ref)
+        if getattr(event.action, "destination_folder", None):  # error de análisis, apartado en con_error
+            message += f" · {_placed(event)}"
+        elif "origen" not in message and "no se movió" not in message:
+            message += " · queda en el origen"
+        lines.append((f"   ⚠  {message}", "error"))
         return lines
     result = event.result
     category = result.decision.category
+    photo = result.evidence is not None and bool(getattr(event.action, "destination_folder", None))
     if category == "animal":
         tax = result.taxonomy
         if tax is None or getattr(event.action, "destination_folder", None) is None:
             lines.append(("   🐾  Animal sin especie identificada · queda en el origen", "warn"))
             return lines
         name = f"{tax.scientific_name} ({tax.common_name})" if tax.common_name else tax.scientific_name
-        level = {"genus": " (solo género)", "family": " (solo familia)"}.get(tax.rank.value, "")
+        level = {
+            "genus": " (solo género)",
+            "family": " (solo familia)",
+            "order": " (solo orden)",
+            "class": " (solo clase)",
+        }.get(tax.rank.value, "")
         when = ""
         if result.media_type == "video" and result.evidence is not None:
             when = f" · {mmss(result.evidence.timestamp_seconds)}"
         review = "  ⚠️ revisar" if result.low_evidence else ""
         conf = f"{round(result.decision.confidence * 100)} %"
-        dest = event.action.destination_folder
-        photo = " (+ fotograma)" if result.evidence is not None else ""
-        lines.append((f"   🐾  {name}{level} {conf}{when} · {_verb(event.action)} a {dest}{photo}{review}", "ok"))
-        if getattr(event, "warning_code", None):
-            lines.append((f"   ⚠  {message_for(event.warning_code)}", "warn"))
+        lines.append((f"   🐾  {name}{level} {conf}{when} · {_placed(event, photo)}{review}", "ok"))
     elif category == "person":
-        lines.append(("   🧍  Persona · queda en el origen", "dim"))
+        lines.append((f"   🧍  Persona · {_placed(event, photo)}", "dim"))
     elif category == "vehicle":
-        lines.append(("   🚙  Vehículo · queda en el origen", "dim"))
+        lines.append((f"   🚙  Vehículo · {_placed(event, photo)}", "dim"))
     else:
-        lines.append(("   ⬜  Sin animal · queda en el origen", "dim"))
+        lines.append((f"   ⬜  Vacío o desconocido · {_placed(event)}", "dim"))
+    if getattr(event, "warning_code", None):  # SOURCE_NOT_DELETED: puede pasar con cualquier categoría
+        lines.append((f"   ⚠  {message_for(event.warning_code)}", "warn"))
     return lines
 
 
@@ -95,8 +112,8 @@ def summary_lines(summary) -> List[Line]:
         (f"  Total en la carpeta     : {summary.total}", "head"),
         (f"  Analizados              : {summary.processed}", "head"),
         (f"  Clasificados (copiados o movidos) : {summary.relocated}  🐾", "ok"),
+        (f"  Con error               : {summary.errors}", "error" if summary.errors else "dim"),
         (f"  Quedaron en el origen   : {summary.left_in_place}", "dim"),
-        (f"     de ellos, con error  : {summary.errors}", "error" if summary.errors else "dim"),
         *_not_deleted_lines(summary),
         (f"  Tiempo                  : {format_duration(summary.elapsed_ms / 1000)}", "dim"),
         (f"{'─' * 54}\n", "head"),
@@ -116,8 +133,8 @@ def summary_dialog_text(summary, output_dir: str) -> str:
     return (
         (f"{stopped_title(summary)}. {RESUME_HINT}\n\n" if summary.stopped else "Proceso terminado.\n\n")
         + f"  Clasificados            : {summary.relocated}\n"
+        f"  Con error               : {summary.errors}\n"
         f"  Quedaron en el origen   : {summary.left_in_place}\n"
-        f"     de ellos, con error  : {summary.errors}\n"
         + (
             f"  No se pudieron borrar del origen: {summary.not_deleted} (quedaron como copia)\n"
             if getattr(summary, "not_deleted", 0)
@@ -144,7 +161,13 @@ def error_list(lines) -> List[Tuple[str, str]]:
     out = []
     for line, local in last.values():
         if line.status.value == "error":
-            out.append((line.file_name, message_for(line.error_code or "INTERNAL_ERROR", ref=local.get("run_id"))))
+            message = message_for(line.error_code or "INTERNAL_ERROR", ref=local.get("run_id"))
+            folder = line.desktop_action.destination_folder
+            if folder:
+                message += f" Está en la carpeta {folder}."
+            elif "origen" not in message and "no se movió" not in message:
+                message += " Queda en la carpeta de origen."
+            out.append((line.file_name, message))
     return out
 
 
@@ -194,7 +217,8 @@ def resume_prompt(info, source: str, remaining: int) -> Tuple[str, str]:
 WINDOW_TITLE = "WWM Clasificador de cámaras trampa — v{version}"
 MOVE_WARNING = (
     "Mover archivos",
-    "Los archivos clasificados se moverán a la carpeta de destino. Los que no tengan especie quedarán en el origen.\n\n"
+    "Los archivos se moverán a la carpeta de destino: cada uno a la carpeta de su especie, o a vacio-desconocido, "
+    "personas, vehiculos o con_error. Solo quedan en el origen los que no se puedan leer ni copiar.\n\n"
     "Cada archivo se verifica (tamaño y sha256) antes de borrar el original.",
 )
 SPANISH_COUNT = 135

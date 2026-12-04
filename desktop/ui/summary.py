@@ -17,8 +17,12 @@ class RunSummary:
     by_species: int = 0
     species_folders: Set[str] = field(default_factory=set)
     genus_or_family: int = 0
-    without_species: int = 0
+    order_or_class: int = 0
+    blank: int = 0  # vacio-desconocido
+    person: int = 0
+    vehicle: int = 0
     errors: List[Tuple[str, str]] = field(default_factory=list)
+    left_in_place: int = 0  # sin carpeta: errores que no se pudieron apartar (archivo bloqueado, falló la copia)
     not_deleted: int = 0
     stopped: bool = False
     elapsed_ms: int = 0
@@ -43,9 +47,14 @@ class RunSummary:
             ("Analizados", str(self.analyzed)),
             ("Clasificados por especie", species),
             ("Solo hasta género o familia", str(self.genus_or_family)),
-            ("Sin especie (quedan en el origen)", str(self.without_species)),
-            ("Con error (quedan en el origen)", str(len(self.errors))),
+            ("Solo hasta orden o clase", str(self.order_or_class)),
+            ("Vacíos o desconocidos", str(self.blank)),
+            ("Personas", str(self.person)),
+            ("Vehículos", str(self.vehicle)),
+            ("Con error", str(len(self.errors))),  # la ventana cuelga "Ver errores" de esta fila
         ]
+        if self.left_in_place:
+            rows.append(("Quedaron en el origen", str(self.left_in_place)))
         if self.not_deleted:
             rows.append(("No se pudieron borrar del origen", f"{self.not_deleted} (quedaron como copia)"))
         rows.append(("Tiempo total", format_duration(self.elapsed_ms / 1000)))
@@ -65,19 +74,30 @@ def build_summary(done_events: List[FileDone], job_summary=None, ref=None) -> Ru
         s.analyzed += 1
         if event.warning_code == "SOURCE_NOT_DELETED":
             s.not_deleted += 1
+        folder = getattr(event.action, "destination_folder", None)
+        if not folder:
+            s.left_in_place += 1
         if event.status == "error":
             s.errors.append((event.file_name, message_for(event.error_code or "INTERNAL_ERROR", ref=ref)))
             continue
-        folder = getattr(event.action, "destination_folder", None)
         taxonomy = getattr(event.result, "taxonomy", None) if event.result is not None else None
         rank = getattr(getattr(taxonomy, "rank", None), "value", getattr(taxonomy, "rank", None))
-        if not folder:
-            s.without_species += 1
-        elif rank == "species":
+        decision = getattr(event.result, "decision", None)
+        category = getattr(getattr(decision, "category", None), "value", getattr(decision, "category", None))
+        if rank == "species":
             s.by_species += 1
-            s.species_folders.add(folder)
-        else:
+            if folder:
+                s.species_folders.add(folder)
+        elif rank in ("genus", "family"):
             s.genus_or_family += 1
+        elif rank in ("order", "class"):
+            s.order_or_class += 1
+        elif category == "person":
+            s.person += 1
+        elif category == "vehicle":
+            s.vehicle += 1
+        else:
+            s.blank += 1
     if job_summary is not None:
         s.total = job_summary.total
         s.stopped = job_summary.stopped

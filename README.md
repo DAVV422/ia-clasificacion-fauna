@@ -359,8 +359,18 @@ producción.**
 
 ## 🖥️ App de escritorio
 
-Clasifica carpetas de fotos y videos sin internet y los copia o mueve a subcarpetas por especie. Para usuarios
-finales se distribuye con instalador (Windows). Para correrla desde el código:
+Clasifica carpetas de fotos y videos sin internet y los copia o mueve a subcarpetas del destino. Para usuarios
+finales se distribuye con instalador (Windows). Cada archivo va a una carpeta:
+
+| Resultado | Carpeta | Fotograma al lado |
+|---|---|---|
+| Animal (especie, género, familia, orden o clase) | `panthera_onca_jaguar`, `panthera_sp`, `felidae_fam`, `carnivora_ord`, `aves_clase` | Sí (también en el paquete web) |
+| Vacío, o animal que el clasificador no supo nombrar | `vacio-desconocido` | No |
+| Persona / vehículo | `personas` / `vehiculos` | Sí, solo local (no va en el paquete web) |
+| Error de análisis (`IA_DECODE_FAILED`, `IA_INTERNAL`, `OUT_OF_MEMORY`) | `con_error` | No |
+
+Solo quedan en el origen los archivos bloqueados por otro programa (`FILE_LOCKED`) y los que no se pudieron
+copiar o mover. `MODEL_LOAD_FAILED` detiene el análisis. Para correrla desde el código:
 
 ```powershell
 python -m venv .venv
